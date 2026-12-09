@@ -142,6 +142,28 @@ const cases = [_]Case{
         }.f,
     },
     .{
+        // Only the rows in view are built: the last shows once scrolled to,
+        // and acts on its own file.
+        .name = "source control scrolls through hundreds of changes",
+        .files = files_ab,
+        .repos = &.{"alpha"},
+        .setup = struct {
+            fn f(t: *T) !void {
+                var buf: [32]u8 = undefined;
+                for (0..400) |i| {
+                    const path = try std.fmt.bufPrint(&buf, "alpha/many{d:0>3}.txt", .{i});
+                    try t.write(.{ .path = path, .data = "new\n" });
+                }
+            }
+        }.f,
+        .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;shortcut:ctrl+shift+g;live:2;move:many000.txt;scroll:-20000;frames:3;rclick:many399.txt;click:Stage Changes;live:2" }},
+        .check = struct {
+            fn f(t: *T) !void {
+                try t.expectGit("alpha", &.{ "diff", "--cached", "--name-only" }, "many399.txt");
+            }
+        }.f,
+    },
+    .{
         // Every row shares the Explorer's menu: the one right-clicked is renamed.
         .name = "the Explorer's context menu acts on the row right-clicked",
         .files = files_ab,

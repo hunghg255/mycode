@@ -94,6 +94,46 @@ pub const Event = union(enum) {
     copy_path: []const u8,
 };
 
+/// The height of a row of the list, and of a group's heading.
+const row_h: f32 = 22;
+
+/// The part of the list in view. A repository can have thousands of
+/// changes: the rows out of view are one empty box as tall as they are.
+const RowWindow = struct {
+    /// Where the next row goes, from the top of the list's content.
+    y: f32 = 0,
+    top: f32 = 0,
+    bottom: f32 = 0,
+    /// The height of the rows left out since the last one built.
+    skipped: f32 = 0,
+
+    /// Rows built above and below the view, so a scroll never shows a gap.
+    const margin = row_h * 12;
+
+    fn init(scroll: f32, height: f32) RowWindow {
+        return .{ .top = scroll - margin, .bottom = scroll + height + margin };
+    }
+
+    /// Whether the next row is in view; one that is not leaves its room.
+    fn next(w: *RowWindow, c: *ui.Context) bool {
+        const y = w.y;
+        w.y += row_h;
+        if (y + row_h < w.top or y > w.bottom) {
+            w.skipped += row_h;
+            return false;
+        }
+        w.flush(c);
+        return true;
+    }
+
+    /// Adds the room of the rows left out: before a row, and after the last.
+    fn flush(w: *RowWindow, c: *ui.Context) void {
+        if (w.skipped == 0) return;
+        _ = c.leaf(.{ .width = .fill, .height = .{ .px = w.skipped } }, .none, null);
+        w.skipped = 0;
+    }
+};
+
 pub const Scm = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
@@ -133,6 +173,8 @@ pub const Scm = struct {
     op: Op = .none,
     /// The next commit amends the last one.
     amending: bool = false,
+    /// Which of the list's rows are in view: only those are built.
+    rows: RowWindow = .{},
     /// The folders closed in the tree, by group.
     closed: [4]std.StringHashMapUnmanaged(void) = .{ .empty, .empty, .empty, .empty },
 
@@ -456,6 +498,7 @@ pub const Scm = struct {
         const sci = c.interact(sc, .{ .focusable = true });
         s.list_focus = sci.focused;
         s.list_id = sci.id;
+        s.rows = .init(c.scroll.get(sci.id) orelse 0, if (sci.rect) |r| r.h else c.size.h);
         if (sci.focused) {
             if (c.shortcut(.{ .key = 'a', .cmd = true })) {
                 for (s.changes) |ch| s.choose(ch.path);
@@ -562,11 +605,18 @@ pub const Scm = struct {
                 };
                 if (head.clicked() and !acted) s.open[gi] = !s.open[gi];
                 head.end();
+                s.rows.y += row_h;
+                // Always there, so what follows keeps its id as rows come and go.
+                const group = ui.div(c).column().wFull();
+                defer group.end();
                 if (s.open[gi]) {
+                    defer s.rows.flush(c);
                     if (s.tree) {
                         const a = s.treeRows(c, g, gi, colors);
                         if (a != .none) ev = a;
                     } else for (s.changes) |ch| if (groupOf(ch, g)) {
+                        s.ordered(ch, g);
+                        if (!s.rows.next(c)) continue;
                         const a = s.changeRow(c, ch, g, colors, 22);
                         if (a != .none) ev = a;
                     };
@@ -755,6 +805,8 @@ pub const Scm = struct {
         for (list.items, paths) |ch, *p| p.* = ch.path;
         for (scmtree.build(a, paths, &s.closed[gi])) |nd| {
             const indent = 22 + @as(f32, @floatFromInt(nd.depth)) * 12;
+            if (!nd.folder) s.ordered(list.items[nd.lo], g);
+            if (!s.rows.next(c)) continue;
             if (!nd.folder) {
                 const r = s.changeRow(c, list.items[nd.lo], g, colors, indent);
                 if (r != .none) ev = r;
@@ -798,20 +850,28 @@ pub const Scm = struct {
         return ev;
     }
 
+    /// A row's place in the list's order, whether or not it is in view.
+    fn ordered(s: *Scm, ch: git.Change, g: Group) void {
+        s.order.append(s.gpa, ch.path) catch return;
+        s.order_g.append(s.gpa, g) catch {
+            _ = s.order.pop();
+        };
+    }
+
     fn changeRow(s: *Scm, c: *ui.Context, ch: git.Change, g: Group, colors: StatusColors, indent: f32) Event {
         const t = c.theme;
         var act: Event = .none;
         ui.keyed(c, .{ @intFromEnum(g), std.hash.Wyhash.hash(0, ch.path) });
-        s.order.append(s.gpa, ch.path) catch {};
-        s.order_g.append(s.gpa, g) catch {};
         const on = s.isChosen(ch.path);
         const row = ui.div(c).row().wFull().h(22).pl(indent).pr(6).gap(6).itemsCenter().bg(if (on) t.accent.alpha(0.15) else .transparent).hover(t.surface_hover);
-        const name = std.fs.path.basenamePosix(ch.path);
-        if (ch.sub) icons.sym(c, "folder", .{ .size = 13, .color = t.accent }) else icons.file(c, name);
         const st = ch.status();
-        ui.text(c, name, .{ .size = 13, .color = colors.of(st) });
-        if (!s.tree) if (std.fs.path.dirnamePosix(ch.path)) |d| ui.text(c, d, .{ .size = 11, .color = t.muted });
-        ui.spacer(c);
+        // Kept while it shows the same (`ui.memo`): thousands of changes
+        // would be built every frame. A status read frees the paths, so
+        // its generation lets go of what was kept.
+        const label: RowLabel = .{ .path = ch.path, .sub = ch.sub, .tree = s.tree, .color = colors.of(st) };
+        ui.memo(c, .{ .direction = .row, .width = .{ .px = 0 }, .grow = 1, .gap = 6, .align_items = .center, .clip = true }, .{
+            s, s.generation, label, t.accent, t.muted, icons.palette, icons.lucide_theme,
+        }, label, RowLabel.view);
         if (row.hovered()) {
             if (rowButtonTip(c, if (ch.sub) "folder" else "doc.text", if (ch.sub) "Open Folder" else "Open File")) act = .{ .open_file = ch.path };
             switch (g) {
@@ -875,6 +935,23 @@ pub const Scm = struct {
             if (m.item("Copy Path", .{})) act = .{ .copy_path = ch.path };
         }
         return act;
+    }
+};
+
+/// What a change's row shows before its buttons: its icon, its name and
+/// its folder.
+const RowLabel = struct {
+    path: []const u8,
+    sub: bool,
+    tree: bool,
+    color: ui.Color,
+
+    fn view(l: RowLabel, c: *ui.Context) void {
+        const t = c.theme;
+        const name = std.fs.path.basenamePosix(l.path);
+        if (l.sub) icons.sym(c, "folder", .{ .size = 13, .color = t.accent }) else icons.file(c, name);
+        ui.text(c, name, .{ .size = 13, .color = l.color });
+        if (!l.tree) if (std.fs.path.dirnamePosix(l.path)) |d| ui.text(c, d, .{ .size = 11, .color = t.muted });
     }
 };
 

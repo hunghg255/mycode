@@ -5,6 +5,8 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- Source control stays quick with thousands of changed files: only the rows in view are built, where every one was
+  built again for each frame. Everything else draws faster too, with myzig 0.1.28.
 - The **Changes** tab shows one file at a time: click another in source control, or use the arrows beside the
   count of files (**,** and **.**), to see it. **Show All Files** in the layout menu brings back the one scroll of every
   file (the `diffAllFiles` setting).
