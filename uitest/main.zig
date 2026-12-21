@@ -213,13 +213,13 @@ const cases = [_]Case{
     .{
         // The tab menu's Split Right, Move to Next Column and Move to Panel
         // empty the terminal's column: once, they freed it as the tab strip
-        // still drew it. (The terminal's tab is the only one, at 402,56.)
+        // still drew it. (The terminal's tab is the only one; 330,52 is its icon, whatever its title.)
         .name = "a terminal tab splits right and moves from its tab menu",
         .files = files_ab,
         .runs = &.{
-            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:402,56;click:Split Right;live:1" },
-            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:402,56;click:Move to Next Column;live:1" },
-            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:402,56;click:Move to Panel;live:1;move:TERMINAL" },
+            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:330,52;click:Split Right;live:1" },
+            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:330,52;click:Move to Next Column;live:1" },
+            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal in Editor Area;key:enter;live:2;rclick:330,52;click:Move to Panel;live:1;move:TERMINAL" },
         },
     },
     .{
@@ -273,6 +273,22 @@ const cases = [_]Case{
                 try t.expectFile("alpha/a.txt", "top\ntheirs one\nm1\nm2\nm3\nm4\nours two\nend\n");
             }
         }.f,
+    },
+    .{
+        // HEAD's text is read off the main thread: the gutter's marks come
+        // with it, and Next Change finds the line changed.
+        .name = "the lines changed since HEAD are marked and Next Change reaches them",
+        .files = &.{.{ .path = "alpha/a.txt", .data = "one\ntwo\nthree\n" }},
+        .repos = &.{"alpha"},
+        .changes = &.{.{ .path = "alpha/a.txt", .data = "one\nTWO changed\nthree\n" }},
+        .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;click:a.txt;live:1;shortcut:alt+f5;frames:2;move:Ln 2, Col 1" }},
+    },
+    .{
+        // The preview reads the text again only when it changed: typed in
+        // the source after the preview showed once, the new heading shows.
+        .name = "the Markdown preview follows the text typed",
+        .files = &.{.{ .path = "alpha/note.md", .data = "# First heading\n\nSome text.\n" }},
+        .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;shortcut:ctrl+p;type:note.md;key:enter;frames:3;click:Preview;frames:3;move:First heading;click:Source;frames:2;drag:700,400>700,400;type:## Second part;key:enter;frames:2;click:Preview;frames:3;move:Second part;move:First heading" }},
     },
 };
 
@@ -406,7 +422,7 @@ fn runCase(t: *T, case: Case, exe: []const u8) !void {
     defer env.deinit();
     const data = try t.path("data");
     defer t.gpa.free(data);
-    try env.put("MAYOI_DATA_DIR", data);
+    try env.put("MYCODE_DATA_DIR", data);
 
     const shot = try t.path("shot.png");
     defer t.gpa.free(shot);
@@ -435,13 +451,28 @@ fn runCase(t: *T, case: Case, exe: []const u8) !void {
         };
         defer t.gpa.free(r.stdout);
         defer t.gpa.free(r.stderr);
+        // A Debug build reports, as it ends, what it never freed: a leak
+        // fails the case like a crash, the report kept in the case's folder.
+        const leaks = std.mem.count(u8, r.stderr, "leaked ");
+        if (leaks > 0) {
+            const log = try t.path("stderr.txt");
+            defer t.gpa.free(log);
+            Dir.cwd().writeFile(t.io, .{ .sub_path = log, .data = r.stderr }) catch {};
+            std.debug.print("    {d} allocations leaked (see {s})\n    script: {s}\n", .{ leaks, log, run.script });
+            return error.Leaked;
+        }
         if (!r.term.success()) {
             // The error, or a panic's message, and where to look.
+            // With MYCODE_UITEST_TRACE set, the stack that follows too.
+            const trace = t.env.get("MYCODE_UITEST_TRACE") != null;
             var lines = std.mem.splitScalar(u8, r.stderr, '\n');
-            while (lines.next()) |l| if (std.mem.startsWith(u8, l, "error:") or std.mem.indexOf(u8, l, "panic") != null) {
+            var shown: usize = 0;
+            while (lines.next()) |l| {
+                if (shown == 0 and !(std.mem.startsWith(u8, l, "error:") or std.mem.indexOf(u8, l, "panic") != null)) continue;
                 std.debug.print("    {s}\n", .{std.mem.trimEnd(u8, l, "\r")});
-                break;
-            };
+                shown += 1;
+                if (!trace or shown >= 60) break;
+            }
             std.debug.print("    script: {s}\n    folder: {s}\n", .{ run.script, t.dir });
             return error.AppFailed;
         }

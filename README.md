@@ -7,7 +7,7 @@
 <p align="center">A small, fast code editor written in Zig. It draws a native UI on the GPU with
 <a href="https://github.com/hunghg255/myzig">myzig</a>, with no webview and no Electron, and the installer is about 4 MB.</p>
 
-<p align="center">By <a href="https://github.com/hunghg255">hunghg255</a>, from <a href="https://github.com/sorrycc/Mayoi">Mayoi</a> by chencheng.</p>
+<p align="center">By <a href="https://github.com/hunghg255">hunghg255</a>.</p>
 
 https://github.com/user-attachments/assets/673e7907-2b2c-4ed6-9093-1ba9633cd61c
 
@@ -57,7 +57,7 @@ npm run build      # build a static site into docs/dist
 <table>
   <tr>
     <td width="50%"><b>Columns</b>: split the editor and drag tabs between columns<br>
-      <a href="docs/screenshots/columns.png"><img alt="Two columns of Go source" src="docs/screenshots/columns.png"></a></td>
+      <a href="docs/screenshots/columns.png"><img alt="Two columns of source code" src="docs/screenshots/columns.png"></a></td>
     <td width="50%"></td>
   </tr>
   <tr>
@@ -97,8 +97,8 @@ npm run build      # build a static site into docs/dist
 - Zig 0.17 and a checkout of [myzig](https://github.com/hunghg255/myzig) beside this folder (`../myzig`), with its
   `terminal`, `watch` and `mainthread` plugins, to build it
 
-MyCode is made and tested on Windows. Its code also compiles for Linux and macOS, which myzig draws on too, but
-it hasn't been run there yet.
+MyCode is made and tested on Windows. Its code also compiles for Linux and macOS, which myzig draws on too; its UI
+tests pass headless on Linux, but it hasn't been used day to day there yet.
 
 ## Getting started
 
@@ -116,9 +116,8 @@ The installed app adds `mycode` to your `PATH` and **Open with MyCode** to File 
 by itself, then run `mycode .` or `mycode <file>`. A second `mycode` hands its folders and files to the MyCode
 already open.
 
-Settings, keybindings and the windows' state are kept in `%APPDATA%\MyCode` (or the folder `MAYOI_DATA_DIR` names):
-`settings.json`, `keybindings.json` and `state-zig.json`. MyCode's first start takes Mayoi's settings, when there
-are some.
+Settings, keybindings and the windows' state are kept in `%APPDATA%\MyCode` (or the folder `MYCODE_DATA_DIR` names):
+`settings.json`, `keybindings.json` and `state-zig.json`.
 
 The UI tests make their folders in `%TEMP%\mycode-uitest`, each case with its own settings, and run the app with
 `--myzig-snapshot` and a script: a step that finds no text fails, so `move:TEXT` checks a text is shown. Some cases
@@ -127,7 +126,7 @@ Explorer's menus alone.
 
 The terminal downloads libghostty-vt and ConPTY into the user's cache the first time it opens, unless they are
 beside the executable: `resources/` holds them for the installer (`ghostty-vt.dll`, `conpty.dll`,
-`OpenConsole.exe`, from `%LOCALAPPDATA%\mygo\natives`; they are not in Git).
+`OpenConsole.exe`, from `%LOCALAPPDATA%\myzig\natives`; they are not in Git).
 
 The file icons (the Material Icon Theme's) are in `icons/material`, made by `scripts/materialicons/update.sh`, and
 embedded by `icons/material.zig`, which `python icons/update.py` writes. The UI's own icons (Lucide's) are in

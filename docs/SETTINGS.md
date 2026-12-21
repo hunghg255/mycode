@@ -23,13 +23,13 @@ All of MyCode's files are in one data folder:
 | `crash.log`         | MyCode         | What ended MyCode if it crashed, with every goroutine's stack; empty otherwise     |
 | `crashes/`          | MyCode         | The last 10 crash logs, each named by the time of its crash                       |
 
-To keep the files somewhere else, start MyCode with `MAYOI_DATA_DIR` set to a folder. MyCode then reads and writes all
+To keep the files somewhere else, start MyCode with `MYCODE_DATA_DIR` set to a folder (the older name `MAYOI_DATA_DIR` works too). MyCode then reads and writes all
 of these files there instead, which is a way to try a setup without touching your own. Create the folder first, and
 quit MyCode before, since a MyCode already running takes over a second one. On macOS:
 
 ```sh
-mkdir -p ~/mayoi-test
-MAYOI_DATA_DIR=~/mayoi-test /Applications/MyCode.app/Contents/MacOS/MyCode
+mkdir -p ~/mycode-test
+MYCODE_DATA_DIR=~/mycode-test /Applications/MyCode.app/Contents/MacOS/MyCode
 ```
 
 ## settings.json

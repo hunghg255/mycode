@@ -5,6 +5,17 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- Quitting no longer crashes now and then: a folder's watcher, a search or a Git command still running freed its
+  memory after the app had let go of it. MyCode now waits for them as it quits, and work they finished as the windows
+  closed is cleaned up instead of left behind.
+- Opening a file no longer waits for Git: the lines changed since the last commit (the gutter's marks) are read in
+  the background, and after a commit every open file reads them again without holding up the window.
+- The **Markdown preview** of a long note is quicker: with myzig's latest Markdown, only the part near the window is
+  built, and the note's text is read again only when it is edited, not copied and compared for every frame. Code
+  blocks are highlighted more finely, with a fallback for languages it doesn't know.
+- Terminals open on Linux, where their threads asked for a stack too small for the app and failed.
+- `MYCODE_DATA_DIR` names the folder of settings and state; `MAYOI_DATA_DIR` still works.
+
 - Source control stays quick with thousands of changed files: only the rows in view are built, where every one was
   built again for each frame. Everything else draws faster too, with myzig 0.1.28.
 - The **Changes** tab shows one file at a time: click another in source control, or use the arrows beside the

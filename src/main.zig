@@ -362,6 +362,8 @@ pub fn main(init: std.process.Init) !void {
         .updates = undefined,
     };
     m.updates = .init(gpa, io, m.store.dir);
+    the_main = &m;
+    @import("jobs.zig").on_wake = redrawAll;
     defer {
         // Each window closing frees its shell (closeShell).
         while (m.shells.items.len > 0) {
@@ -372,7 +374,13 @@ pub fn main(init: std.process.Init) !void {
             }
         }
         m.ending = true;
-        @import("jobs.zig").deinit(gpa);
+        // Threads still reading (a folder watcher, a search, Git) would free
+        // into the allocator once main has returned and torn it down; what
+        // they posted as the windows closed runs now, to free what it holds.
+        const jobs = @import("jobs.zig");
+        if (!jobs.drain(io, 3000)) std.process.exit(0);
+        jobs.flush();
+        jobs.deinit(gpa);
         m.shells.deinit(gpa);
         m.keymap.deinit();
         m.state.deinit();
@@ -417,6 +425,16 @@ pub fn main(init: std.process.Init) !void {
     if (m.focused) |sh| m.updates.window = sh.window;
     m.updates.startTimer();
     try app.run();
+}
+
+/// The app, for `redrawAll` (main thread only).
+var the_main: ?*Main = null;
+
+/// A frame for every window: a result a thread brought changed what they show.
+fn redrawAll() void {
+    const m = the_main orelse return;
+    if (m.ending) return;
+    for (m.shells.items) |sh| if (sh.window) |w| w.redraw();
 }
 
 test {

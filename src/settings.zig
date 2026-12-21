@@ -1,5 +1,5 @@
 //! settings.json, the user's preferences, in the Go app's format and folder
-//! (%AppData%\MyCode, or MAYOI_DATA_DIR), read again when it changes.
+//! (%AppData%\MyCode, or MYCODE_DATA_DIR), read again when it changes.
 //! Writes keep the keys this port doesn't know.
 const std = @import("std");
 const myzig = @import("myzig");
@@ -65,7 +65,9 @@ pub const Store = struct {
     version: u64 = 1,
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map) !Store {
-        const dir = if (env.get("MAYOI_DATA_DIR")) |d| try gpa.dupe(u8, d) else try myzig.appPath(gpa, .config, "MyCode");
+        // MAYOI_DATA_DIR, the name it had first, still works.
+        const named = env.get("MYCODE_DATA_DIR") orelse env.get("MAYOI_DATA_DIR");
+        const dir = if (named) |d| try gpa.dupe(u8, d) else try myzig.appPath(gpa, .config, "MyCode");
         std.Io.Dir.cwd().createDirPath(io, dir) catch {};
         var st: Store = .{
             .gpa = gpa,

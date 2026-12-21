@@ -109,7 +109,8 @@ them), the gutter's marks of the lines changed since `HEAD`, conflict blocks, an
 `reloadIfChanged` reads a file changed on disk again unless it has edits, as a step of undo.
 
 The marks are made again whenever the text's version changes (`updateMarks`): `HEAD`'s text is read once with
-`git show`, then the lines are compared with `ui.diff`. A file and its base larger than 8 MB together get no marks.
+`git show` on a thread (`Doc.readBase`; the marks come when it arrives, and a newer read makes an older one stale),
+then the lines are compared with `ui.diff`. A file and its base larger than 8 MB together get no marks.
 
 **`columns.zig`.** `Editors` holds a project's columns. A `Column` has its tabs, the one shown and whether it is locked;
 an `Item` is a tab whose `Body` is a file, a picture, the Changes tab, a commit or a terminal. Each column has at most
@@ -235,7 +236,7 @@ last frees the watcher.
 ## Settings and state
 
 **`settings.zig`.** The settings live in `settings.json` in the data folder: `%APPDATA%\MyCode` (myzig's
-`appPath(.config, "MyCode")`), or the folder `MAYOI_DATA_DIR` names. A first start copies `settings.json` and
+`appPath(.config, "MyCode")`), or the folder `MYCODE_DATA_DIR` (or the older `MAYOI_DATA_DIR`) names. A first start copies `settings.json` and
 `keybindings.json` from a `Mayoi` folder beside it. `Store.reload` reads the file again when its time changes, checked
 as each frame starts and as the window takes the keyboard, and bumps `version` so views apply the change once. `set`
 writes one key while keeping the keys this app does not know. `keybindings.json` is made empty if missing.
@@ -287,7 +288,7 @@ more.
 
 **UI tests** live in `uitest/main.zig` and run with `zig build uitest` (`zig build uitest -- NAME` runs the cases whose
 names hold NAME). Each case makes its folders under the temporary folder (`mycode-uitest/caseN`), optionally commits
-them to a Git repository, writes its settings, and runs the built app headless with its own `MAYOI_DATA_DIR`,
+them to a Git repository, writes its settings, and runs the built app headless with its own `MYCODE_DATA_DIR`,
 `--myzig-snapshot` and a `--myzig-script` of clicks, keys and typing. A step that finds no text fails the case, so
 `move:TEXT` checks that a text is shown, and a crash fails it too. Some cases then check what the app left: a saved file,
 a commit, its state.

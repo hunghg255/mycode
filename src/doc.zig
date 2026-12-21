@@ -8,6 +8,7 @@ const ui = myzig.ui;
 const fs = @import("fs.zig");
 const git = @import("git.zig");
 const conflicts = @import("conflicts.zig");
+const jobs = @import("jobs.zig");
 
 pub const Mark = enum(u8) { none, added, changed, removed };
 
@@ -62,12 +63,19 @@ pub const Doc = struct {
     /// Markdown or SVG shown rendered rather than as text.
     rendered: bool = false,
     md: ?ui.Markdown = null,
+    /// The editor's version the preview last read its text at.
+    md_version: u64 = std.math.maxInt(u64),
     /// The local pictures its Markdown shows, read once: by path, the
     /// bytes and when they were read (`viewer.zig`).
     md_images: std.StringHashMapUnmanaged(MdImage) = .empty,
     /// The file as HEAD has it, read once; null outside Git or for a new file.
     base: ?[]u8 = null,
+    /// The text `base` replaced, kept one update longer: a frame may still
+    /// hold its lines.
+    old_base: ?[]u8 = null,
     base_read: bool = false,
+    /// Names the read of `base` in flight; a newer one makes it stale.
+    base_gen: u64 = 0,
     /// Per line: changed since HEAD.
     marks: std.ArrayList(Mark) = .empty,
     marks_version: u64 = std.math.maxInt(u64),
@@ -100,6 +108,8 @@ pub const Doc = struct {
         errdefer gpa.destroy(d);
         d.* = .{ .gpa = gpa, .io = io, .path = try gpa.dupe(u8, path), .editor = .init(gpa, "", if (path.len > 0) std.fs.path.basename(path) else null) };
         d.editor.extra = .{ .ctx = d, .marks = lineMarks, .gutter = gutterMark, .after = afterLine };
+        jobs.live(d, gpa);
+        errdefer jobs.gone(d);
         if (path.len > 0) try d.read();
         d.saved = d.editor.area.doc.version;
         d.seen = d.saved;
@@ -119,6 +129,8 @@ pub const Doc = struct {
     }
 
     pub fn destroy(d: *Doc) void {
+        // A read of HEAD's text still running finds it gone.
+        jobs.gone(d);
         d.editor.deinit();
         if (d.md) |*m| m.deinit();
         var mi = d.md_images.iterator();
@@ -129,6 +141,7 @@ pub const Doc = struct {
         }
         d.md_images.deinit(d.gpa);
         if (d.base) |b| d.gpa.free(b);
+        if (d.old_base) |b| d.gpa.free(b);
         d.marks.deinit(d.gpa);
         d.gpa.free(d.blocks);
         d.gpa.free(d.path);
@@ -233,11 +246,25 @@ pub const Doc = struct {
     }
 
     /// Forgets HEAD's text, so the marks are made again (after a commit).
+    /// The marks stay as they were until HEAD's text has been read again.
     pub fn resetBase(d: *Doc) void {
-        if (d.base) |b| d.gpa.free(b);
-        d.base = null;
         d.base_read = false;
         d.marks_version = std.math.maxInt(u64);
+    }
+
+    /// Reads HEAD's text of the file off the main thread (`git show` takes
+    /// a process start, and every open file reads it again after a
+    /// commit); the marks are made again when it arrives.
+    fn readBase(d: *Doc, top: []const u8) void {
+        gen_counter +%= 1;
+        d.base_gen = gen_counter;
+        const j = d.gpa.create(BaseJob) catch return;
+        j.* = .{ .d = d, .gen = d.base_gen, .gpa = d.gpa, .io = d.io, .top = &.{}, .spec = &.{} };
+        j.top = d.gpa.dupe(u8, top) catch return j.free();
+        const rel = fs.relative(top, d.path);
+        j.spec = std.fmt.allocPrint(d.gpa, "HEAD:{s}", .{rel}) catch return j.free();
+        std.mem.replaceScalar(u8, j.spec, '\\', '/');
+        jobs.spawn(BaseJob, j, BaseJob.work, BaseJob.done) catch j.free();
     }
 
     /// The marks of the lines changed since HEAD, made again when the text changed.
@@ -250,18 +277,7 @@ pub const Doc = struct {
         const t = top orelse return;
         if (!d.base_read) {
             d.base_read = true;
-            const rel = fs.relative(t, d.path);
-            var buf: [std.fs.max_path_bytes]u8 = undefined;
-            const spec = std.fmt.bufPrint(&buf, "HEAD:{s}", .{rel}) catch return;
-            std.mem.replaceScalar(u8, spec, '\\', '/');
-            const r = git.run(d.gpa, d.io, t, &.{ "show", spec }) catch return;
-            d.gpa.free(r.stderr);
-            if (r.ok) {
-                if (std.mem.indexOf(u8, r.stdout, "\r\n") != null) {
-                    d.base = std.mem.replaceOwned(u8, d.gpa, r.stdout, "\r\n", "\n") catch null;
-                    d.gpa.free(r.stdout);
-                } else d.base = r.stdout;
-            } else d.gpa.free(r.stdout);
+            d.readBase(t);
         }
         const now = d.text();
         defer d.gpa.free(now);
@@ -318,6 +334,49 @@ pub const Doc = struct {
             };
         }
         return null;
+    }
+};
+
+var gen_counter: u64 = 0;
+
+/// A read of HEAD's text of a file (`Doc.readBase`).
+const BaseJob = struct {
+    d: *Doc,
+    gen: u64,
+    gpa: std.mem.Allocator,
+    io: std.Io,
+    top: []u8,
+    spec: []u8,
+    /// Null: not in HEAD (a new file), or Git failed.
+    out: ?[]u8 = null,
+
+    fn work(j: *BaseJob) void {
+        const r = git.run(j.gpa, j.io, j.top, &.{ "show", j.spec }) catch return;
+        j.gpa.free(r.stderr);
+        if (!r.ok) return j.gpa.free(r.stdout);
+        if (std.mem.indexOf(u8, r.stdout, "\r\n") != null) {
+            j.out = std.mem.replaceOwned(u8, j.gpa, r.stdout, "\r\n", "\n") catch null;
+            j.gpa.free(r.stdout);
+        } else j.out = r.stdout;
+    }
+
+    fn done(j: *BaseJob) void {
+        defer j.free();
+        const d = j.d;
+        if (jobs.ending() or !jobs.isAlive(d) or d.base_gen != j.gen) return;
+        if (d.old_base) |b| d.gpa.free(b);
+        d.old_base = d.base;
+        d.base = j.out;
+        j.out = null;
+        d.marks_version = std.math.maxInt(u64);
+        jobs.wake();
+    }
+
+    fn free(j: *BaseJob) void {
+        if (j.out) |o| j.gpa.free(o);
+        j.gpa.free(j.top);
+        j.gpa.free(j.spec);
+        j.gpa.destroy(j);
     }
 };
 

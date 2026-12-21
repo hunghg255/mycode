@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 MyCode is a native code editor in Zig, drawn on the GPU by [myzig](https://github.com/hunghg255/myzig) (no webview),
 taken from a checkout beside this one (`../myzig`, with its `terminal`, `watch` and `mainthread` plugins). It was
-first written in Go on MyGo, forked from Mayoi, and ported to Zig; some names still say `mayoi` (`MAYOI_DATA_DIR`)
+first written in Go on MyGo, forked from Mayoi, and ported to Zig; some names still say `mayoi` (`MAYOI_DATA_DIR`, kept beside `MYCODE_DATA_DIR`)
 or mention the Go app, whose behavior the port follows.
 
 ## Commands
@@ -20,7 +20,7 @@ zig build test                               # unit tests
 zig build uitest                             # UI tests: the app run headless with scripts (uitest/main.zig)
 zig build uitest -- NAME                     # the UI tests whose names hold NAME
 ../myzig/cli/zig-out/bin/myzig build --optimize safe   # dist/windows-x86_64: the app, a zip and the installer
-MAYOI_DATA_DIR=<dir> zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-snapshot=shot.png \
+MYCODE_DATA_DIR=<dir> zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-snapshot=shot.png \
     --myzig-script="frames:3;click:a.txt;shortcut:ctrl+p;type:x;key:enter;live:1"   # one headless run
 ```
 
@@ -43,8 +43,12 @@ big picture:
 - **Documents vs editors.** A `Doc` (`doc.zig`) is a file's text, history and Git marks; a tab in a column
   (`columns.zig`) shows it, and several tabs may share one `Doc`.
 - **Background work** runs on threads (`jobs.zig`) and posts back to the main thread; Git runs through its command
-  line (`git.zig`), never a library. Hunk staging builds the index blob itself (`hunks.zig`).
-- **Settings and state** (`settings.zig`, `state.zig`) live in `%APPDATA%\MyCode` or `MAYOI_DATA_DIR`:
+  line (`git.zig`), never a library. Hunk staging builds the index blob itself (`hunks.zig`). A thread of the app's
+  own counts itself with `jobs.enter`/`leave` (`jobs.spawn` does), and posts with `jobs.post`, never
+  `mainthread.post`: as the app quits it waits for those threads (`jobs.drain`) and runs what they posted that never
+  ran (`jobs.flush`, with `jobs.ending()` true), so nothing frees into a torn-down allocator or leaks. A `done` checks
+  `jobs.isAlive` for what it acts on, and calls `jobs.wake()` when it changed what windows show.
+- **Settings and state** (`settings.zig`, `state.zig`) live in `%APPDATA%\MyCode` or `MYCODE_DATA_DIR`:
   `settings.json`, `keybindings.json`, `state-zig.json`; external edits apply live.
 - Windows-only code (`winshell.zig`: the `mycode` command and Explorer menu) checks the OS.
 
@@ -83,7 +87,8 @@ big picture:
 
 Unit tests are `test` blocks pulled in by the `test` block at the end of `main.zig`. UI tests (`uitest/main.zig`)
 make their folders in `%TEMP%\mycode-uitest`, run the app headless and check its screen and what it wrote; headless
-runs leave the registry alone. Add a UI test for a fixed bug that a script can reach.
+runs leave the registry alone. A Debug build's leak report fails a case (its stderr is kept in the case's folder as
+`stderr.txt`); `MYCODE_UITEST_TRACE=1` prints a failing run's whole stack. The suite runs on Linux too. Add a UI test for a fixed bug that a script can reach.
 
 ## Docs and changelog
 
