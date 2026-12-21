@@ -3,7 +3,7 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
-## Unreleased
+## 0.9.3
 
 - MyCode opens in a moment with many projects kept from the last run: it read each one's Git status before showing
   the window, which took a third of a second a project. The status is now read in the background as a project is
