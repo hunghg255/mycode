@@ -3,7 +3,7 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
-## Unreleased
+## 0.9.2
 
 - Quitting no longer crashes now and then: a folder's watcher, a search or a Git command still running freed its
   memory after the app had let go of it. MyCode now waits for them as it quits, and work they finished as the windows
