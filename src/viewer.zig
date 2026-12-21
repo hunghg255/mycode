@@ -249,13 +249,21 @@ pub const Image = struct {
 /// A Markdown file shown rendered: its text, read as it is in the editor.
 pub fn markdown(c: *ui.Context, d: *Doc) ?[]const u8 {
     if (d.md == null) d.md = ui.Markdown.init(d.gpa);
-    const text = d.editor.area.text(c.alloc());
-    const body = stripFrontMatter(text);
+    // The text is copied out of the editor only when it changed: otherwise
+    // the document's own copy goes back, keyed by the editor's version, so
+    // a frame of a long note neither copies nor compares it whole.
+    const version = d.editor.area.doc.version;
+    const md = &d.md.?;
+    const body = if (d.md_version == version and md.doc.stream_key == version)
+        md.doc.src.items
+    else
+        stripFrontMatter(d.editor.area.text(c.alloc()));
+    d.md_version = version;
     const sc = ui.div(c).column().wFull().grow().scrollY().px(32).py(20);
     defer sc.end();
     const col = ui.div(c).column().wFull().maxW(860);
     defer col.end();
-    const res = ui.markdown(c, body, .{ .state = &d.md.?, .images = .{ .ctx = d, .read = mdImage } });
+    const res = ui.markdown(c, body, .{ .state = md, .stream = version, .images = .{ .ctx = d, .read = mdImage } });
     return res.link;
 }
 

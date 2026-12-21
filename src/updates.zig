@@ -127,6 +127,8 @@ pub const Updates = struct {
                 u.gpa.free(j.out);
                 u.gpa.destroy(j);
             }
+            // The app is ending: its window is gone.
+            if (jobs.ending()) return;
             u.busy = false;
             u.prefs.last_check = std.Io.Clock.real.now(u.io).toSeconds();
             u.save();

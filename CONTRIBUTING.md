@@ -12,7 +12,7 @@ zig build uitest                                            # UI tests: the app 
 zig build uitest -- "quick open"                            # the UI tests whose names hold "quick open"
 ```
 
-Set `MAYOI_DATA_DIR` to a folder of its own to run a development build beside the everyday MyCode, with its own
+Set `MYCODE_DATA_DIR` to a folder of its own to run a development build beside the everyday MyCode, with its own
 settings and windows' state.
 
 A UI test (`uitest/main.zig`) makes its folders, settings and Git repositories in `%TEMP%\mycode-uitest`, then runs
@@ -22,7 +22,7 @@ the app left behind: a saved file, a commit, its state. To see what a script doe
 and look at the snapshot:
 
 ```sh
-MAYOI_DATA_DIR=/tmp/data zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-snapshot=shot.png \
+MYCODE_DATA_DIR=/tmp/data zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-snapshot=shot.png \
     --myzig-script="frames:3;shortcut:ctrl+p;type:main;key:enter"
 ```
 

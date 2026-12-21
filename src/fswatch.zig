@@ -31,10 +31,16 @@ pub const FsWatch = struct {
 
     pub fn start(gpa: std.mem.Allocator, io: std.Io, root: []const u8, ctx: *anyopaque, notify: *const fn (*anyopaque) void) ?*FsWatch {
         const f = gpa.create(FsWatch) catch return null;
-        f.* = .{ .gpa = gpa, .io = io, .root = gpa.dupe(u8, root) catch return null, .ctx = ctx, .notify = notify };
+        const owned = gpa.dupe(u8, root) catch {
+            gpa.destroy(f);
+            return null;
+        };
+        f.* = .{ .gpa = gpa, .io = io, .root = owned, .ctx = ctx, .notify = notify };
         // Not the default 16 MB stack, which Windows commits whole: one
         // watcher a project.
+        jobs.enter();
         f.thread = std.Thread.spawn(.{ .stack_size = 1 << 20 }, run, .{f}) catch {
+            jobs.leave();
             gpa.free(f.root);
             gpa.destroy(f);
             return null;
@@ -75,6 +81,7 @@ pub const FsWatch = struct {
     }
 
     fn run(f: *FsWatch) void {
+        defer jobs.leave();
         defer f.release();
         const w = watch.Watcher.init(f.gpa, f.io, f.root, .{ .recursive = true, .ignore = ignore, .debounce_ms = 150 }) catch return;
         // `stop` closes it, and the last reference frees it; it may have

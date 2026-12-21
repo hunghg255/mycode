@@ -183,6 +183,7 @@ const Work = struct {
     overrides: std.StringHashMapUnmanaged([]u8) = .empty,
 
     fn run(w: *Work) void {
+        defer jobs.leave();
         const s = w.shared;
         const gpa = s.gpa;
         defer w.free();
@@ -388,7 +389,9 @@ pub const Search = struct {
         }
         s.running = true;
         s.shared.retain();
+        jobs.enter();
         const th = std.Thread.spawn(.{ .stack_size = 8 << 20 }, Work.run, .{w}) catch {
+            jobs.leave();
             s.running = false;
             w.free();
             return;
