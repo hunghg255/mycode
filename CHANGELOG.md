@@ -5,6 +5,216 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- Source control stays quick with thousands of changed files: only the rows in view are built, where every one was
+  built again for each frame. Everything else draws faster too, with myzig 0.1.28.
+- The **Changes** tab shows one file at a time: click another in source control, or use the arrows beside the
+  count of files (**,** and **.**), to see it. **Show All Files** in the layout menu brings back the one scroll of every
+  file (the `diffAllFiles` setting).
+- Closing a project no longer freezes the window for a while: it waited for the folder's watcher to finish reading
+  the whole folder, which on a big one not yet read from disk took over a minute.
+
+- Icons are sharp at display scales such as 125%: the sidebar's view buttons, file icons and the title bar's buttons
+  fell between the screen's pixels and showed blurred.
+
+- **Search** no longer crashes on a long line with accented letters (Vietnamese, for one): the result shows the line
+  around its match, and that cut could fall inside a letter, which the text measure then refused. Such a result no
+  longer starts with stray symbols either.
+
+- A project or commit author named with accented letters (**Ứng-Đức**) shows them in its badge, where it showed half
+  a letter that could crash the app. Terminal titles, notifications, commit toasts and review comments cut short
+  keep their last letter whole too.
+
+- Ctrl+C and Ctrl+V copy and paste files and folders in the **Explorer** after a click on one: the click chose the
+  row but left the keys elsewhere, so they did nothing (F2 too). Delete moves the chosen file to the Recycle Bin, as
+  its menu says; the key never reached it.
+
+- A folder copied and pasted onto itself (or onto a folder inside it) in the **Explorer** is pasted beside it as
+  "name copy", instead of copying itself into itself, folder within folder, until the path grew too long.
+
+- Pasting more than 127 lines into a file no longer crashes the app when **Word Wrap** is on (`wordWrap`), and
+  neither does an undo that brings back as many after a cut or a deletion. The editor counted the lines past its
+  first 64 in a number too small for them.
+
+- A terminal of a profile of your own (`terminalProfiles`) no longer crashes the app after the settings change: its
+  name, path and arguments pointed into the settings' text, which goes each time settings.json is read again. Saving
+  settings.json in the editor no longer frees, in the middle of drawing the window, the settings it shows.
+
+- Two columns showing files no longer crash the app: one set of symbols served the whole window, so each column
+  freed the other's breadcrumb names as they were drawn. Each file keeps its own symbols, and tabs closed or replaced
+  (a preview tab) are freed as the next frame starts, after the frame that drew their names.
+
+- A long line pinned above the editor as you scroll no longer pushes the minimap, the split button and the end of the
+  status bar out of the window: it is cut at the editor's edge.
+
+- Scrolling into a block no longer makes the editor and its minimap jump back and forth: the block's line sticking
+  above the editor gave the editor another id, which lost its scroll, which took the line away again, every other
+  frame. Bars appearing above the editor no longer lose its scroll either, and the wheel over the minimap glides as
+  it does over the editor.
+
+- The minimap's slider follows the editor as it scrolls, its size the lines in view: it read a scroll length the
+  editor never sets, so it sat in the wrong place, as tall as the file, and jumped as the editor scrolled.
+- `wordWrap` takes VS Code's values too: `"on"`, `"off"`, and `"wordWrapColumn"` or `"bounded"` to wrap at
+  `wordWrapColumn` characters (80 by default), or at the edge where the editor is narrower. VS Code's
+  `editor.wordWrap` and `editor.wordWrapColumn` keys work as well.
+
+- **Split Right**, **Move to Next Column**, **Move to Panel** and **Close** in a terminal tab's menu no longer quit
+  the app: they emptied its column while the tab strip still drew it.
+
+- The Changes tab no longer stutters while files change on disk: Git's status, the commits and each file's two sides
+  are read in the background, and a file read before keeps its diff while it is read again, rather than showing
+  **Reading…** and moving the list. Coming back to the window no longer waits for Git either.
+
+- While Ctrl (⌘ on macOS) is held over a terminal, the link or file path under the pointer is underlined, with a hand,
+  so you can see what a click opens.
+- Right-clicking a commit opens one menu, not one for every commit in the list, and its items act on that commit.
+  Lists sharing a menu (the Explorer, tabs, branches, project tabs) had the same flaw: **Rename…** in the Explorer
+  could rename another file.
+
+- Each terminal takes about 4 MB of memory instead of about 50 MB, and each open project about 30 MB less: their
+  threads no longer reserve 16 MB stacks, which Windows commits whole. Many projects with several terminals each no
+  longer run out of memory.
+
+- MyCode is now the Zig app alone: the Go app is gone, and the Zig sources, its build and its installer are at the
+  top of the repository. The README, CONTRIBUTING, the architecture tour and the site describe building it with
+  Zig and myzig.
+- MyCode written in Zig on myzig: the Explorer, editor columns and tabs, quick
+  open and the command palette, search and replace, source control with the Changes tab, hunk staging, branches,
+  stash, the commits graph, conflicts and review comments, terminals with profiles, project tabs, themes, and
+  settings and keybindings read from the Go app's files.
+- The Zig build has an installer, `MyCode Setup <version> x86_64.exe`, with MyCode's icon on the window, the
+  taskbar and the welcome page, the terminal's libraries included, and a crash log. Fixed: choosing a folder or a
+  file in a dialog no longer quits it, **Open Folder** chooses a folder, and the Zig build no longer quits as its
+  window first draws.
+- The Zig build also has the Material and Lucide icon themes and project icons, the Matrix's digital rain, indent
+  guides, JPEG, GIF, BMP and WebP pictures, blame after the caret's line, the box of a change from the gutter
+  (revert, stage, next, previous), review comments in a diff, copying and pasting files in the Explorer, choosing
+  several files in source control, copying a terminal's selection as it is made, and the update window.
+- The Zig build now does what the Go app does: its menus, with their checks, submenus and every command (**Undo**,
+  **Find Next**, **Toggle Line Comment**, **Go to Bracket**, **Commit & Push**, **Stage File**, **Kill Terminal**,
+  **Move Tab to Next Column** and more), accelerators that keybindings.json takes away, checks in the palette, chords
+  of up to four keys and `runCommands`, and a terminal with the keyboard keeping Ctrl+L and Ctrl+W for its shell. A
+  merge, rebase or cherry-pick stopped for conflicts shows a bar with **Continue** and **Abort**, and a commit's
+  menu merges it, rebases onto it, resets to it, reverts it, cherry-picks it and renames or deletes its branches.
+  **View as Tree** nests folders, the list takes the arrow keys, and **Amend Last Commit** has the next commit amend.
+- In the Zig build, the minimap shows the file in its colors and the selection, drags, scrolls and widens; an
+  overview ruler marks changes, matches, comments and the caret; conflicts have their buttons on their first line;
+  spaces and tabs selected show; `fontFeatures`, `terminalFontFamily` and any `fontWeight` apply; diffs wrap long
+  lines, show full files, keep the file's header at the top, mark the change you are on and take comments from a
+  "+" on the line; pictures sit on a checkerboard, zoom around the pointer and pan; Markdown shows local pictures;
+  tabs drop between tabs and on either side of a column, a middle click closes one, and **Reopen Closed Tab** brings
+  back terminals; terminals drag between the panel and the columns, and their notifications mark the project.
+- The Zig build's window has the Go app's title bar: the sidebar's button, the file and folder in the middle (a click
+  opens quick open) and the terminal's button, beside Windows' buttons. **Open Folder** and **Open File** show
+  Windows' Explorer-style dialog. The status bar names the folder and counts the file's lines. Fixed: opening a
+  file no longer quits the Zig build when its minimap is an odd width, as `"minimapWidth": 79`, and closing the tab
+  shown with its x or the middle button no longer quits it either.
+- The Zig build draws the Go app's icons (Lucide's) everywhere, its rail as the Go app's (each project's square in
+  its own color, the gear at its foot), the sidebar's views as buttons with the count of changes, and the
+  terminal panel's buttons (new, profiles, to the editor area, kill, maximize, close). Its window's buttons are
+  light on a dark theme.
+- The Zig build asks before closing a tab, a project or a window, or quitting, with changes that would be lost
+  (**Save**, **Don't Save**, **Cancel**), and the status bar says **Deleted on disk** of a file gone from the disk.
+- The Zig build colors some sixty more languages (C#, Kotlin, Swift, Haskell, OCaml, Elixir, Clojure, Nix, Julia,
+  Terraform, Perl, LaTeX and others), HTML, XML, Vue and Svelte with their scripts and styles, Markdown and diffs,
+  and names them in the status bar. **Toggle Line Comment** does nothing in a language without line comments.
+- In the Zig build, switching to a branch checked out in another worktree offers to open that worktree, here or in
+  a new window, or to prune it and switch when its folder is gone. Switching branches, checking out a commit, a
+  merge, rebase, cherry-pick or revert, continuing one, a hard reset, stashing and applying a stash wait for the
+  files changed in the editor to be saved ("Save the changes of a.txt before switching branches."), and nothing is
+  saved without asking when auto save is off. A submodule shows as a folder in source control, opens as one, shows
+  the commits it is at in the **Changes** tab, and isn't discarded or stashed. Fixed: the Enter that chose **Switch
+  Branch…** in the palette no longer checks out the first branch at once.
+- The Zig build's status bar is the Go app's: what Git is doing with a spinner ("Switching to main…", "Pushing…"),
+  tooltips on the branch, the folder and the caret's place, the indentation's menu with checks and **Convert
+  Indentation to Tabs** and **to Spaces**, a menu for the line endings, and for a picture its size, bytes and zoom,
+  for a diff its files, changes and lines, for a terminal its folder and size in cells.
+- The Zig build's welcome page is the Go app's: the logo beside the name and "a small, quick code editor", a **Start**
+  list (**Quick Open…**, **Find in Files**, **Command Palette…**, **New File**, **Toggle Terminal**, **Toggle
+  Sidebar**) with their keys as keycaps, and the recent folders with their parent folders.
+- In the Zig build, the Explorer's **New File…**, **New Folder…**, **Refresh Explorer** and **Collapse Folders**
+  buttons sit on the folder's row with tooltips while the pointer is over the sidebar, and an empty folder shows
+  **This Folder Is Empty** with buttons that make the first file or folder. The welcome page writes folders under
+  the home folder from `~`.
+- The Zig build's Explorer follows the tab shown, opening the folders above its file and choosing it, colors files
+  with unsaved changes as the tabs do and the files not shown a little quieter, copies files dropped from File
+  Explorer into the folder they land on, and orders its menu as the Go app's.
+- The Zig build's find widget is the Go app's: over the top right of the editor, with the arrow that shows
+  **Replace**, the **Match Case**, **Match Whole Word** and **Use Regular Expression** toggles inside the field, the
+  count of matches ("3 of 12", **No results** in red), icon buttons with tooltips, and **Replace** and **Replace All**.
+- The Zig build's tabs are the Go app's: the strip scrolls sideways when they don't fit and brings the tab shown
+  into view, each tab has its path as a tooltip, a file deleted on disk is struck through in red, the **Split Right**
+  and **Unlock Column** buttons end the strip, and a tab's menu has **Close Others**, **Close All**, **Move to Next
+  Column**, **Move to Previous Column** (making the column when there is none), **Show Preview**, **Reveal in File
+  Explorer** and **Copy Path**.
+- The Zig build's terminal panel is the Go app's: **TERMINAL** underlined in the accent, the terminals' chips
+  scrolling sideways with **Close Terminal** buttons, **Previous Terminal** and **Next Terminal** while there are
+  several, the default profile named on **New Terminal**'s tooltip and marked **(Default)** in **Launch Profile…**,
+  with **Select Default Profile** and **Configure Terminal Profiles…**, and a chip's menu that moves the terminal to
+  the locked right column or the editor area.
+- The Zig build's quick open is the Go app's: under the title bar, its icon and placeholder by what it searches,
+  the characters matched in the accent, commands as **Group: Title** with their keys as keycaps, a terminal of each
+  profile and the default one (**Terminal: New Terminal: Git Bash**), symbols nested as in the file until a name
+  is typed, `:42:7` for a line and a column, what to type when nothing matches, and a footer with its keys and
+  prefixes.
+- In the Zig build, Ctrl+clicking a path in a terminal finds it from where the shell is now, then where it
+  started, then the project; goes to its column too (`main.zig:12:5`); takes Git Bash's `/c/...`, WSL's
+  `/mnt/c/...`, `~/` and `file://` links; and leaves out the punctuation that ends a sentence.
+- The Zig build's source control is the Go app's: **No Git Repository** and **No Changes** with how the branch
+  stands with its upstream ("main is clean, 2 commits ahead of origin/main.") and a button to **Publish**, **Pull**,
+  **Push** or **Sync**; fetch, pull and push as icons counting the commits they would move; the view's actions
+  under **More Actions** beside its title; "Summary is long" with the summary's length past 50 characters; and
+  tooltips on every button. A change's menu adds **Reveal in Explorer** and **Copy Path**, and a group's buttons
+  open its changes.
+- The Zig build's toasts say what Git did, as the Go app's: "Committed “…” to main" with **Undo**, "Amended the
+  last commit", "Pushed main to origin/main", "Published main", "Pulled 3 commits" or "Already up to date",
+  "Created branch x at abc1234", "Stashed the changes" with **Pop**. A commit's tooltip gives its author, age and
+  short hash; the branch and stash boxes are the Go app's, with a check by the branch checked out, "Create branch
+  x from main", and every action on a stash in its menu.
+- Fixed in the Zig build: **Commit All** commits untracked files too (it left them, and failed in a new
+  repository), and a branch without commits yet shows its name rather than **No Branch**.
+- The Zig build's diffs have the Go app's bar: icons with tooltips for the previous and next change, **Show Full
+  Files**, **Toggle Word Wrap**, the **Layout** menu (side by side when wide, side by side, inline) and **Open
+  File**; icon buttons on each file; **Stage**, **Unstage** and **Discard** buttons on each change; and **No
+  Changes** when the work tree matches the last commit.
+- The Zig build's commit tabs open on the Go app's card: the subject, the author's initials and name, when it was
+  committed, its short hash (a click copies it), its branches and tags, how many parents and files, and the rest
+  of its message folded past six lines with **Show More**.
+- The Zig build's boxes asking for a name are the Go app's: titled **New File**, **Rename**, **Create Branch…**,
+  **Stash…** with a hint beside (where the file goes, the branch a new one starts from), the button named for what
+  it does and off while the name is empty, a name taken or not allowed said in the box without closing it, and
+  **Rename** choosing the name without its extension.
+- The Zig build's **Manage** menu is the Go app's: **Command Palette…** and **Settings** with their keys, **Keyboard
+  Shortcuts**, **Theme** (its appearance off under the Matrix), **File Icon Theme**, **Default Terminal Profile**,
+  and **Project Tabs** and **Auto Save** with their checks, under a gear with its tooltip.
+- The Zig build's search is the Go app's: the query and the replacement in frames with the **Match Case**, **Match
+  Whole Word**, **Use Regular Expression** and **Replace All** buttons inside, "6 results in 2 files" or "No results
+  found in the files to include and exclude", **Toggle Search Details** with labeled fields, what the view does and
+  its keys before a query, **Refresh**, **Collapse All** and **Clear Search Results** beside its title, and "Replaced
+  4 occurrences in 2 files" once replaced.
+- The Zig build's box of a change from the gutter is the Go app's: "Changed · change 2 of 5 since HEAD", icon
+  buttons with tooltips to stage, revert, go to the previous or next change and close, and HEAD's lines below, a
+  dozen at most.
+- The Zig build's review comments show on cards, as the Go app's: a stripe of their color, "Comment on lines 3–5",
+  an **Outdated** pill when the lines have changed since, and **Edit Comment** and **Delete Comment** buttons.
+- The Zig build draws the themes' characters as the Go app does, Clawd in Claude's quarter blocks and Qoder's duck
+  from its icon's shapes, on the welcome page and in the status bar: blinking now and then, bobbing once in a
+  while, hopping while Git or a search runs (its tooltip says what), and still while the window hasn't the
+  keyboard. A first start of the Zig build takes the settings and keyboard shortcuts Mayoi had.
+- Fixed in the Zig build: a click on a project in the rail shows it (a project under the pointer took no clicks),
+  and **Close Project** and **Close Other Projects** in the rail's menu close projects not shown too. The button
+  between a Markdown or SVG file's preview and its source has an icon and its key in its tooltip.
+- Uninstalling the Zig build takes away the `mycode` command and File Explorer's **Open with MyCode** (the Go app's
+  too, which have the same names), and offers to delete MyCode's settings.
+- The installed Zig build sets up the `mycode` command and File Explorer's **Open with MyCode** as it starts, as the
+  Go app does, unless they were uninstalled; the button between a Markdown or SVG file's preview and its source
+  sits at the end of the tab strip.
+- Fixed in the Zig build: erasing the query of the command palette or quick open past its `>`, `@` or `:` no longer
+  quits the app, nor does closing a project; the window of the last project closed stays, with **No Folder
+  Open**, a button to open one and the recent folders, as the Go app's.
+- Fixed in the Zig build: with **Project Tabs** off, opening a recent folder from the welcome page no longer quits
+  the app, nor does turning **Project Tabs** off with several projects open.
+- In the Zig build, a file opened from **Quick Open**, search results or **New File** takes the keyboard, as in the Go
+  app, and new files are numbered: **Untitled-1**, **Untitled-2**.
 - **Stash Changes…** in the menu of a changed file in source control stashes that file alone, or the files chosen.
 - Fixed: the app no longer quits when a commit or a push takes files away from an open **Changes** tab scrolled down
   its list.

@@ -13,8 +13,8 @@ Paste.
 
 ## Editor
 
-Tabs, line numbers, a highlighted caret line, and Chroma syntax highlighting. Files changed on disk reload unless you
-have unsaved edits.
+Tabs, line numbers, a highlighted caret line, and syntax highlighting for some seventy languages, markup, Markdown
+and diffs. Files changed on disk reload unless you have unsaved edits.
 
 A file clicked in the Explorer, or chosen in search's results, opens in a preview tab, its name in italics: the next
 file chosen takes its place, so looking through files leaves one tab. Editing it, double-clicking it or its tab,
@@ -136,14 +136,16 @@ message or the name of a branch or tag, and on HEAD undoes it.
 ### Diffs
 
 Every file changed shows in one **Changes** tab, as source control lists them: the staged changes first, from HEAD
-to the index, then the rest, from the index to the work tree. Each file is under a header with its path and the lines
-added and removed. Click a file in source control and the tab scrolls to it; **Open Changes** from the Explorer, a
-tab's menu or the **Git** menu does the same for a file. As you scroll, source control chooses the file you are
-reading. The diff follows a file as you type in it.
+to the index, then the rest, from the index to the work tree. The tab shows one file at a time, under a header with
+its path and the lines added and removed. Click a file in source control and the tab shows it (its staged changes or
+the rest, as the row you clicked); **Open Changes** from the Explorer, a tab's menu or the **Git** menu does the same
+for a file. The arrows beside the count of files, or **,** and **.**, show the previous and next file. **Show All
+Files** in the layout menu puts every file in one scroll instead: as you scroll, source control chooses the file you
+are reading. The diff follows a file as you type in it.
 
 Each header shows the file's icon, its path, a badge of its state (where a renamed file came from, too), and the lines
-added and removed, in numbers and in a bar of five blocks. Click a header to fold its file; a file with more than 2,000
-changed lines starts folded. Point at a header, or choose
+added and removed, in numbers and in a bar of five blocks. With all files shown, click a header to fold its file; a file with
+more than 2,000 changed lines starts folded. Point at a header, or choose
 it, for buttons that open the file, stage or unstage it, and discard its changes. Files are read as they come near the
 view, so a long list of changes opens at once.
 
@@ -299,7 +301,8 @@ bracketed paste, as VS Code's terminal does, so that Claude Code pastes the scre
 in Ghostty and iTerm2: a drag, a double click for a word, a triple click for a line, Shift with a drag in a program
 that takes the mouse, or Select All. `terminalCopyOnSelect` turns it off. Ctrl+click (⌘-click on macOS) opens a link
 in the browser, and a file path, as `src/app.go:12:5`, in the editor at its line and column; a folder of the project
-shows in the Explorer.
+shows in the Explorer. While Ctrl (⌘ on macOS) is held, the link under the pointer is underlined, with a hand, as in
+VS Code.
 
 Terminal profiles choose the shell, as in VS Code. MyCode finds PowerShell 7, Windows PowerShell, Command Prompt, Git
 Bash and WSL on Windows, and the shells of `/etc/shells` on macOS and Linux. The **⌄** button by the panel's **+**
