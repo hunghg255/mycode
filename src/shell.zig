@@ -390,10 +390,6 @@ pub const Shell = struct {
             .zoom_in => st.setNumber("fontSize", @min(st.s.fontSize + 1, 28)),
             .zoom_out => st.setNumber("fontSize", @max(st.s.fontSize - 1, 9)),
             .zoom_reset => st.setNumber("fontSize", 13),
-            .theme_mycode => st.setString("theme", ""),
-            .theme_matrix => st.setString("theme", "matrix"),
-            .theme_claude => st.setString("theme", "claude"),
-            .theme_qoder => st.setString("theme", "qoder"),
             .icons_material => st.setString("iconTheme", ""),
             .icons_lucide => st.setString("iconTheme", "lucide"),
             .appearance_system => st.setString("appearance", ""),
@@ -411,7 +407,7 @@ pub const Shell = struct {
                 if (n > 1) sh.show(if (cmd == .next_project) (sh.current + 1) % n else (sh.current + n - 1) % n);
             },
             .check_updates => sh.main.updates.check(true),
-            else => return false,
+            else => if (commands.themeOf(cmd)) |t| st.setString("theme", t) else return false,
         }
         c.changed = true;
         return true;
@@ -450,7 +446,7 @@ pub const Shell = struct {
     fn applyTheme(sh: *Shell, c: *ui.Context) void {
         const s = sh.store.s;
         // The window's own light or dark (the system's), before the theme's.
-        const dark = if (std.mem.eql(u8, s.theme, "matrix")) true else if (std.mem.eql(u8, s.appearance, "light")) false else if (std.mem.eql(u8, s.appearance, "dark")) true else c.theme.dark;
+        const dark = if (themes.alwaysDark(s.theme)) true else if (std.mem.eql(u8, s.appearance, "light")) false else if (std.mem.eql(u8, s.appearance, "dark")) true else c.theme.dark;
         sh.palette = themes.palette(s.theme, dark);
         @import("icons.zig").palette = sh.palette;
         @import("icons.zig").lucide_theme = std.mem.eql(u8, s.iconTheme, "lucide");
@@ -858,11 +854,14 @@ pub const Shell = struct {
             m.separator();
             if (m.submenu("Theme")) |sub| {
                 defer sub.end();
-                const ts = [_]Cmd{ .theme_mycode, .theme_matrix, .theme_claude, .theme_qoder };
-                for (ts, 0..) |cmd, i| if (sub.item(themes.titles[i], .{ .checked = std.mem.eql(u8, s.theme, themes.names[i]) })) wb.queue(cmd);
+                for (commands.theme_cmds, themes.list, 0..) |tc, th, i| {
+                    // MyCode's own first, then the open-source palettes.
+                    if (i == 3) sub.separator();
+                    if (sub.item(th.title, .{ .checked = std.mem.eql(u8, themes.find(s.theme).name, th.name) })) wb.queue(tc[0]);
+                }
                 sub.separator();
-                // The Matrix is dark whatever the system is.
-                const matrix = std.mem.eql(u8, s.theme, "matrix");
+                // Some themes (The Matrix, Dracula) are dark whatever the system is.
+                const matrix = themes.alwaysDark(s.theme);
                 const as = [_]struct { Cmd, []const u8, []const u8 }{ .{ .appearance_system, "System", "" }, .{ .appearance_light, "Light", "light" }, .{ .appearance_dark, "Dark", "dark" } };
                 for (as) |a| if (sub.item(a[1], .{ .checked = std.mem.eql(u8, s.appearance, a[2]), .disabled = matrix })) wb.queue(a[0]);
             }
@@ -886,7 +885,7 @@ pub const Shell = struct {
     /// MyCode's logo, or the theme's mascot in its place.
     pub fn logo(sh: *Shell, c: *ui.Context, size: f32) void {
         const th = sh.store.s.theme;
-        if (std.mem.eql(u8, th, "claude") or std.mem.eql(u8, th, "qoder")) return sh.mascot(c, @max(1, @round(size / 13)), .hex(sh.palette.editor));
+        if (@import("mascot.zig").of(th) != null) return sh.mascot(c, @max(1, @round(size / 13)), .hex(sh.palette.editor));
         _ = ui.image(c, .{ .key = "mycode-logo", .bytes = @embedFile("icon_png"), .max_width = size, .max_height = size, .radius = size * 0.22, .label = "MyCode" });
     }
 

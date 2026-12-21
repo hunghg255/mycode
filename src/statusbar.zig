@@ -146,7 +146,7 @@ pub fn view(wb: *Workbench, c: *ui.Context) void {
         const busy = ui.div(c).row().h(20).px(5).gap(5).itemsCenter();
         // Under a theme with a character, it hops instead.
         const th = wb.shell.store.s.theme;
-        if (!std.mem.eql(u8, th, "claude") and !std.mem.eql(u8, th, "qoder")) ui.spinner(c, .{ .size = 11 });
+        if (@import("mascot.zig").of(th) == null) ui.spinner(c, .{ .size = 11 });
         ui.text(c, busyText(c, wb.runner.now, wb.runner.nowSubject()), .{ .size = 12, .color = t.muted });
         busy.end();
     }

@@ -212,7 +212,7 @@ chips, profiles and buttons; its requests (a new terminal, a move to a column) g
 what terminals report to: the window to redraw, the font of the settings, and the links Ctrl+click opens.
 
 **`termprofiles.zig`.** The profiles are the shells this machine has (PowerShell 7, Windows PowerShell, Command Prompt,
-Git Bash and WSL on Windows; `/etc/shells` elsewhere) and those `terminalProfiles` adds.
+Git Bash on Windows; `/etc/shells` elsewhere) and those `terminalProfiles` adds.
 
 **`termlinks.zig`.** A clicked link names a path with the `:line` or `:line:col` compilers print after it, Git Bash's
 `/c/...` and WSL's `/mnt/c/...` as Windows names them, or `~/`. `Shell.openLink` resolves a relative one from where the
@@ -248,11 +248,12 @@ tabs with carets, selection, scroll and preview state, the sidebar and panel, an
 
 ## Themes and looks
 
-**`themes.zig`.** The palettes of MyCode, The Matrix (always dark), Claude and Qoder, each light and dark but The Matrix.
+**`themes.zig`.** `list` holds every theme, its palettes light and dark (dark alone for The Matrix and Dracula): MyCode,
+The Matrix, Claude and open-source palettes. `commands.theme_cmds` names the command of each, in the same order.
 `uiTheme` makes myzig's theme and `syntax` the code's colors; `Shell.applyTheme` applies them each frame, with the first
 installed family of `fontFamily`. `icons.zig` draws file icons from the Material Icon Theme (`icons/material.zig`, made
 by `icons/update.py`) or Lucide's (`lucide.zig`, made by `icons/lucide.py`). `rain.zig` paints The Matrix's rain behind
-the welcome page, a step every 70 ms, and `mascot.zig` the Claude and Qoder characters; both step from the time and hold
+the welcome page, a step every 70 ms, and `mascot.zig` Claude's character; both step from the time and hold
 still while the window does not have the keyboard. `logo.zig` finds a project's icon for the rail, and `checks.zig`
 makes the checkerboard behind pictures once.
 

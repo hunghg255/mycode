@@ -86,7 +86,16 @@ pub const Cmd = enum {
     theme_mycode,
     theme_matrix,
     theme_claude,
-    theme_qoder,
+    theme_catppuccin,
+    theme_dracula,
+    theme_everforest,
+    theme_github,
+    theme_gruvbox,
+    theme_nord,
+    theme_one,
+    theme_rose_pine,
+    theme_solarized,
+    theme_tokyo_night,
     icons_material,
     icons_lucide,
     appearance_system,
@@ -262,7 +271,16 @@ pub fn info(cmd: Cmd) Info {
         .theme_mycode => .{ .title = "Theme: MyCode", .menu = "View", .id = "view.theme.mayoi" },
         .theme_matrix => .{ .title = "Theme: The Matrix", .menu = "View", .id = "view.theme.matrix" },
         .theme_claude => .{ .title = "Theme: Claude", .menu = "View", .id = "view.theme.claude" },
-        .theme_qoder => .{ .title = "Theme: Qoder", .menu = "View", .id = "view.theme.qoder" },
+        .theme_catppuccin => .{ .title = "Theme: Catppuccin", .menu = "View", .id = "view.theme.catppuccin" },
+        .theme_dracula => .{ .title = "Theme: Dracula", .menu = "View", .id = "view.theme.dracula" },
+        .theme_everforest => .{ .title = "Theme: Everforest", .menu = "View", .id = "view.theme.everforest" },
+        .theme_github => .{ .title = "Theme: GitHub", .menu = "View", .id = "view.theme.github" },
+        .theme_gruvbox => .{ .title = "Theme: Gruvbox", .menu = "View", .id = "view.theme.gruvbox" },
+        .theme_nord => .{ .title = "Theme: Nord", .menu = "View", .id = "view.theme.nord" },
+        .theme_one => .{ .title = "Theme: One", .menu = "View", .id = "view.theme.one" },
+        .theme_rose_pine => .{ .title = "Theme: Rosé Pine", .menu = "View", .id = "view.theme.rose-pine" },
+        .theme_solarized => .{ .title = "Theme: Solarized", .menu = "View", .id = "view.theme.solarized" },
+        .theme_tokyo_night => .{ .title = "Theme: Tokyo Night", .menu = "View", .id = "view.theme.tokyo-night" },
         .icons_material => .{ .title = "File Icon Theme: Material", .menu = "View", .id = "view.iconTheme.material" },
         .icons_lucide => .{ .title = "File Icon Theme: Lucide", .menu = "View", .id = "view.iconTheme.lucide" },
         .appearance_system => .{ .title = "Appearance: Follow System", .menu = "View", .id = "view.appearance.system" },
@@ -351,6 +369,36 @@ pub const all = std.enums.values(Cmd);
 
 /// A command by its id: its name, as `toggle_sidebar` or
 /// `mycode.toggle_sidebar`, or the Go app's (`view.sidebar`).
+/// The themes' commands and the `settings.theme` each picks, in the order
+/// of `themes.list`.
+pub const theme_cmds = [_]struct { Cmd, []const u8 }{
+    .{ .theme_mycode, "" },
+    .{ .theme_matrix, "matrix" },
+    .{ .theme_claude, "claude" },
+    .{ .theme_catppuccin, "catppuccin" },
+    .{ .theme_dracula, "dracula" },
+    .{ .theme_everforest, "everforest" },
+    .{ .theme_github, "github" },
+    .{ .theme_gruvbox, "gruvbox" },
+    .{ .theme_nord, "nord" },
+    .{ .theme_one, "one" },
+    .{ .theme_rose_pine, "rose-pine" },
+    .{ .theme_solarized, "solarized" },
+    .{ .theme_tokyo_night, "tokyo-night" },
+};
+
+/// The theme a command picks, or null.
+pub fn themeOf(cmd: Cmd) ?[]const u8 {
+    for (theme_cmds) |t| if (t[0] == cmd) return t[1];
+    return null;
+}
+
+test "the themes' commands follow the themes" {
+    const themes = @import("themes.zig");
+    try std.testing.expectEqual(themes.list.len, theme_cmds.len);
+    for (theme_cmds, themes.list) |tc, th| try std.testing.expectEqualStrings(th.name, tc[1]);
+}
+
 pub fn byId(id: []const u8) ?Cmd {
     const n = if (std.mem.startsWith(u8, id, "mycode.")) id[7..] else id;
     if (std.meta.stringToEnum(Cmd, n)) |c| return c;

@@ -316,8 +316,9 @@ pub const Workbench = struct {
     }
 
     pub fn restore(wb: *Workbench, s: state_mod.Session) void {
-        // The Changes tab and commits need the work tree's state.
-        wb.refreshGit();
+        // Git's status is read in the background as the project is first
+        // shown (`refresh_next`): read here, on the main thread, it held up
+        // the start by a third of a second for each project restored.
         wb.side = std.meta.stringToEnum(Side, s.side) orelse .explorer;
         wb.sidebar_open = s.sidebar_open;
         wb.sidebar_width = std.math.clamp(s.sidebar_width, 160, 800);
@@ -345,8 +346,11 @@ pub const Workbench = struct {
                         else => {},
                     }
                 } else if (std.mem.eql(u8, ts.kind, "changes")) {
+                    // It needs the repository; its files come with the status.
+                    _ = wb.scm.locate();
                     wbgit.openChangesTab(wb, null, null);
                 } else if (std.mem.eql(u8, ts.kind, "commit")) {
+                    _ = wb.scm.locate();
                     wbgit.openCommit(wb, ts.path, false);
                 } else if (std.mem.eql(u8, ts.kind, "terminal")) {
                     wbfiles.newTerminalIn(wb, ci, null, ts.path);

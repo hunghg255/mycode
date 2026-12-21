@@ -3,6 +3,16 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
+## Unreleased
+
+- MyCode opens in a moment with many projects kept from the last run: it read each one's Git status before showing
+  the window, which took a third of a second a project. The status is now read in the background as a project is
+  first shown.
+- **Default Terminal Profile** no longer lists WSL. A shell of your own still goes in `terminalProfiles`.
+- Ten more themes in **View → Theme**: Catppuccin, Dracula, Everforest, GitHub, Gruvbox, Nord, One, Rosé Pine,
+  Solarized and Tokyo Night, each in a light and a dark kind but Dracula, always dark.
+- The Qoder theme and its duck are gone; a window that had it takes MyCode's own theme.
+
 ## 0.9.2
 
 - Quitting no longer crashes now and then: a folder's watcher, a search or a Git command still running freed its

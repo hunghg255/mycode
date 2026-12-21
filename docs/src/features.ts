@@ -170,7 +170,7 @@ export const groups: Group[] = [
     lead: 'Ghostty’s emulator (libghostty-vt), in the bottom panel or in a column tab. Its colors follow the theme.',
     features: [
       { title: 'Panel or tab', text: 'Run several terminals, move one between the panel and a column by dragging it, and maximize the panel.' },
-      { title: 'Profiles', text: 'PowerShell, Command Prompt, Git Bash, WSL, the shells of `/etc/shells`, or your own in `terminalProfiles`.' },
+      { title: 'Profiles', text: 'PowerShell, Command Prompt, Git Bash, the shells of `/etc/shells`, or your own in `terminalProfiles`.' },
       { title: 'Open file paths', text: 'Ctrl+click (⌘-click on macOS) on `src/app.go:12:5` opens the file at its line and column; links open in the browser.' },
       { title: 'Made for agents', text: 'Dropped files type their quoted paths, and ⌘V with an image on the clipboard lets Claude Code paste the screenshot.' },
       { title: 'Copy on select', text: 'Selecting text copies it, as in Ghostty and iTerm2: a drag, a double click for a word, a triple click for a line.' },
@@ -212,7 +212,8 @@ export const groups: Group[] = [
     features: [
       { title: 'MyCode', text: 'The default theme, following the system’s light or dark mode, or always Light or Dark.' },
       { title: 'The Matrix', text: 'Phosphor green on black, the whole window in the code’s font, with digital rain behind the welcome page.' },
-      { title: 'Claude and Qoder', text: 'Each in light and dark, with Clawd or Qoduck on the welcome page and in the status bar, hopping while Git works.' },
+      { title: 'Claude', text: 'In light and dark, with Clawd on the welcome page and in the status bar, hopping while Git works.' },
+      { title: 'Open-source themes', text: 'Catppuccin, Dracula, Everforest, GitHub, Gruvbox, Nord, One, Rosé Pine, Solarized and Tokyo Night.' },
       { title: 'settings.json', text: 'Fonts, weight, ligatures and line height for the code and the terminal, theme, auto save, word wrap, diff layout and more.' },
       { title: 'keybindings.json', text: 'In VS Code’s format, with `when` conditions, so a VS Code or Cursor file can be pasted in.' },
       { title: 'Updates', text: 'Release builds check GitHub Releases once a day, download only what changed, and verify MyCode’s signing key.' },

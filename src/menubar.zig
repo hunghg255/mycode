@@ -52,7 +52,8 @@ pub const layout = [_]Sub{
         c(.prev_terminal),          .sep,                     c(.zoom_in),          c(.zoom_out),        c(.zoom_reset),       .sep,
         .{ .sub = .{ .label = "Theme", .items = &.{
             c(.appearance_system), c(.appearance_light), c(.appearance_dark), .sep,
-            c(.theme_mycode),      c(.theme_matrix),     c(.theme_claude),    c(.theme_qoder),
+            c(.theme_mycode),      c(.theme_matrix),     c(.theme_claude),    .sep,
+            c(.theme_catppuccin), c(.theme_dracula), c(.theme_everforest), c(.theme_github), c(.theme_gruvbox), c(.theme_nord), c(.theme_one), c(.theme_rose_pine), c(.theme_solarized), c(.theme_tokyo_night),
         } } },
         .{ .sub = .{ .label = "File Icon Theme", .items = &.{ c(.icons_material), c(.icons_lucide) } } },
     } },
@@ -100,20 +101,16 @@ pub fn isOn(cmd: Cmd, s: *const Settings) ?bool {
         .appearance_system => s.appearance.len == 0,
         .appearance_light => eq(u8, s.appearance, "light"),
         .appearance_dark => eq(u8, s.appearance, "dark"),
-        .theme_mycode => s.theme.len == 0,
-        .theme_matrix => eq(u8, s.theme, "matrix"),
-        .theme_claude => eq(u8, s.theme, "claude"),
-        .theme_qoder => eq(u8, s.theme, "qoder"),
         .icons_material => !eq(u8, s.iconTheme, "lucide"),
         .icons_lucide => eq(u8, s.iconTheme, "lucide"),
-        else => null,
+        else => if (commands.themeOf(cmd)) |t| eq(u8, s.theme, t) else null,
     };
 }
 
 fn radio(cmd: Cmd) bool {
     return switch (cmd) {
-        .appearance_system, .appearance_light, .appearance_dark, .theme_mycode, .theme_matrix, .theme_claude, .theme_qoder, .icons_material, .icons_lucide => true,
-        else => false,
+        .appearance_system, .appearance_light, .appearance_dark, .icons_material, .icons_lucide => true,
+        else => commands.themeOf(cmd) != null,
     };
 }
 

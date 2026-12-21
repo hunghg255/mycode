@@ -1,5 +1,5 @@
 //! Terminal profiles, as VS Code's: the shells this machine has
-//! (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL on
+//! (PowerShell 7, Windows PowerShell, Command Prompt and Git Bash on
 //! Windows; /etc/shells elsewhere), and those of the settings.
 const std = @import("std");
 const builtin = @import("builtin");
@@ -23,7 +23,6 @@ pub fn find(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Ma
             .{ "Windows PowerShell", std.fmt.allocPrint(a, "{s}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", .{root}) catch "", &.{"-NoLogo"} },
             .{ "Command Prompt", std.fmt.allocPrint(a, "{s}\\System32\\cmd.exe", .{root}) catch "", &.{} },
             .{ "Git Bash", std.fmt.allocPrint(a, "{s}\\Git\\bin\\bash.exe", .{pf}) catch "", &.{ "--login", "-i" } },
-            .{ "WSL", std.fmt.allocPrint(a, "{s}\\System32\\wsl.exe", .{root}) catch "", &.{} },
         };
         for (cands) |cd| if (cd[1].len > 0 and fs.exists(io, cd[1])) out.append(a, .{ .name = cd[0], .path = cd[1], .args = cd[2] }) catch {};
     } else {

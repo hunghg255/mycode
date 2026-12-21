@@ -49,7 +49,7 @@ takes its default.
 | `terminalCopyOnSelect` | `true`        | `true`, `false`                                             |                                                |
 | `terminalProfile`      | `""`          | A profile's name, as `"Git Bash"`; `""` for the first found | **View → Default Terminal Profile**            |
 | `terminalProfiles`     | none          | A list of `{"name", "path", "args"}`                        | Only this file                                 |
-| `theme`                | `""`          | `""` (MyCode), `"matrix"`, `"claude"`, `"qoder"`             | **View → Theme**                               |
+| `theme`                | `""`          | `""` (MyCode), `"matrix"`, `"claude"`, `"catppuccin"`, …     | **View → Theme**                               |
 | `appearance`           | `""`          | `""` (follow the system), `"light"`, `"dark"`               | **View → Theme**                               |
 | `iconTheme`            | `""`          | `""` or `"material"` (Material Icon Theme), `"lucide"`      | **View → File Icon Theme**                     |
 | `filesExclude`         | none          | `{"pattern": true}`, as `{"**/dist": true}`                 | Only this file                                 |
@@ -82,7 +82,10 @@ differ in width lines them up only roughly.
 
 ### The rest
 
-- **`theme`** is MyCode's own theme, The Matrix, Claude or Qoder. The Matrix is always dark, so it ignores `appearance`.
+- **`theme`** is MyCode's own theme, `"matrix"` (The Matrix), `"claude"`, or an open-source one: `"catppuccin"`,
+  `"dracula"`, `"everforest"`, `"github"`, `"gruvbox"`, `"nord"`, `"one"`, `"rose-pine"`, `"solarized"`,
+  `"tokyo-night"`. The Matrix and Dracula are always dark, so they ignore `appearance`. A name MyCode doesn't know
+  (Qoder's, which is gone) gives MyCode's own.
 - **`iconTheme`** is the icons of files and folders: the Material Icon Theme's, as in VS Code, in their own colors,
   or Lucide's, one color for each language. The Matrix always has Lucide's, in its green.
 - **`filesExclude`** hides files and folders from the explorer, quick open and search, as VS Code's `files.exclude`.
@@ -99,7 +102,7 @@ differ in width lines them up only roughly.
 - **`terminalCopyOnSelect`** copies what you select in a terminal to the clipboard as you let go of the pointer,
   and what Select All selects. Changing it applies to the terminals already open.
 - **`terminalProfile`** is the shell new terminals start. MyCode finds PowerShell 7, Windows PowerShell, Command
-  Prompt, Git Bash and WSL on Windows, and the shells of `/etc/shells` elsewhere.
+  Prompt and Git Bash on Windows, and the shells of `/etc/shells` elsewhere.
 - **`terminalProfiles`** adds shells of your own, or replaces a found one of the same name. `path` is a file, or a
   program on the `PATH`, and may use environment variables written as `$LOCALAPPDATA` or `${LOCALAPPDATA}`. A
   profile whose program this machine does not have is left out:

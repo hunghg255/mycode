@@ -94,6 +94,19 @@ const cases = [_]Case{
         }.f,
     },
     .{
+        // A theme picked from the palette is kept; Qoder's, gone, falls
+        // back to MyCode's as the app starts.
+        .name = "a theme is picked from the palette",
+        .files = files_ab,
+        .settings = "{\"theme\": \"qoder\"}",
+        .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "Theme: Tokyo Night;key:enter;frames:3;move:a.txt" }},
+        .check = struct {
+            fn f(t: *T) !void {
+                try t.expectSettings("\"tokyo-night\"");
+            }
+        }.f,
+    },
+    .{
         .name = "project tabs turned off and on again",
         .files = files_ab,
         .runs = &.{.{ .open = &.{ "alpha", "beta" }, .script = "frames:3;" ++ palette ++ "Project Tabs;key:enter;frames:6;" ++ palette ++ "Project Tabs;key:enter;frames:6" }},
@@ -211,6 +224,20 @@ const cases = [_]Case{
         .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;live:1;" ++ palette ++ "Open All Changes;key:enter;live:2;move:first line changed;move:second line changed" }},
     },
     .{
+        // Restored projects no longer read Git's status as the app starts,
+        // which held it up for seconds with many projects: the Changes tab
+        // kept from the last run fills once the status read in the
+        // background comes.
+        .name = "a Changes tab kept from the last run shows the changes",
+        .files = files_ab,
+        .repos = &.{"alpha"},
+        .changes = &.{.{ .path = "alpha/a.txt", .data = "first line changed\n" }},
+        .runs = &.{
+            .{ .open = &.{"alpha"}, .script = "frames:3;live:1;" ++ palette ++ "Open All Changes;key:enter;live:2;move:first line changed" },
+            .{ .open = &.{"alpha"}, .script = "frames:3;live:2;move:first line changed" },
+        },
+    },
+    .{
         // The tab menu's Split Right, Move to Next Column and Move to Panel
         // empty the terminal's column: once, they freed it as the tab strip
         // still drew it. (The terminal's tab is the only one; 330,52 is its icon, whatever its title.)
@@ -325,6 +352,17 @@ const T = struct {
         if (std.mem.indexOf(u8, got, want) == null) {
             std.debug.print("    state has no {s}:\n{s}\n", .{ want, got });
             return error.WrongState;
+        }
+    }
+
+    fn expectSettings(t: *T, want: []const u8) !void {
+        const p = try t.path("data/settings.json");
+        defer t.gpa.free(p);
+        const got = try Dir.cwd().readFileAlloc(t.io, p, t.gpa, .limited(1 << 20));
+        defer t.gpa.free(got);
+        if (std.mem.indexOf(u8, got, want) == null) {
+            std.debug.print("    settings have no {s}:\n{s}\n", .{ want, got });
+            return error.WrongSettings;
         }
     }
 
