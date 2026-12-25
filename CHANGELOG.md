@@ -3,7 +3,7 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
-## Unreleased
+## 0.9.4
 
 - A terminal shown again with **Toggle Terminal**, opened, or chosen from its tabs takes the keyboard, even when the
   palette that ran the command gave it back to the editor as it closed: typing went into the file.
