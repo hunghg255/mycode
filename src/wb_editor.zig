@@ -407,7 +407,7 @@ fn stickyAndEditor(wb: *Workbench, c: *ui.Context, d: *Doc, chrome: ui.Color) vo
         c.animationFrame();
     };
     const r = ui.codeEditor(c, &d.editor, .{ .size = s.fontSize, .leading = s.lineHeight, .weight = weightOf(s.fontWeight), .weight_value = @intFromFloat(s.fontWeight), .features = s.fontFeatures });
-    d.scroll_y = c.scroll.get(d.editor.area.scroll_id) orelse 0;
+    d.scroll_y = @floatCast(c.scroll.get(d.editor.area.scroll_id) orelse 0);
     d.first_line = r.first_line;
     d.last_line = r.last_line;
     tops = r.lines;

@@ -262,10 +262,10 @@ pub const QuickOpen = struct {
             // The row chosen by a key, scrolled into view.
             const list_h = @min(@as(f32, @floatFromInt(n)) * 30 + 12, 380);
             const lid = c.peekId(null);
-            var scroll_to: ?f32 = null;
+            var scroll_to: ?f64 = null;
             if (q.moved) {
                 const at = c.scroll.get(lid) orelse 0;
-                const top = @as(f32, @floatFromInt(q.selected)) * 30;
+                const top = @as(f64, @floatFromInt(q.selected)) * 30;
                 if (top < at) scroll_to = top else if (top + 30 + 12 > at + list_h) scroll_to = top + 30 + 12 - list_h;
             }
             var rows = ui.list(c, .{ .count = n, .row_height = 30, .height = .{ .px = list_h }, .padding = .all(6), .scroll_to = scroll_to });

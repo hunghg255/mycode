@@ -5,10 +5,21 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const strip = b.option(bool, "strip", "Strip debug information");
     const win32_res = b.option([]const u8, "win32-res", "A compiled resource file (.res) to link on Windows");
-    const myzig = b.dependency("myzig", .{ .target = target, .optimize = optimize }).module("myzig");
-    const terminal = b.dependency("myzig_terminal", .{ .target = target, .optimize = optimize }).module("terminal");
-    const watch = b.dependency("myzig_watch", .{ .target = target, .optimize = optimize }).module("watch");
-    const mainthread = b.dependency("mainthread", .{ .target = target, .optimize = optimize }).module("mainthread");
+    // The terminal and the main thread's queue are myzig's own modules: the
+    // plugins' packages would bring a second copy of myzig (and of the queue,
+    // whose file can't be in two modules). The watch plugin, which myzig's
+    // build doesn't name, is made here from its sources, on the same ones.
+    const myzig_dep = b.dependency("myzig", .{ .target = target, .optimize = optimize });
+    const myzig = myzig_dep.module("myzig");
+    const terminal = myzig_dep.module("terminal");
+    const mainthread = myzig_dep.module("mainthread");
+    const watch = b.createModule(.{
+        .root_source_file = myzig_dep.path("plugins/watch/src/watch.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{ .{ .name = "myzig", .module = myzig }, .{ .name = "mainthread", .module = mainthread } },
+    });
     const root = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,

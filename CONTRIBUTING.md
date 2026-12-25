@@ -26,7 +26,8 @@ MYCODE_DATA_DIR=/tmp/data zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-s
     --myzig-script="frames:3;shortcut:ctrl+p;type:main;key:enter"
 ```
 
-The screenshots in `docs/screenshots` are taken the same way, with `--myzig-snapshot`.
+The screenshots in `docs/screenshots` are taken the same way, with `--myzig-snapshot`: `scripts/screenshots.sh`
+(after `zig build`) takes them all again from a copy of this repository.
 
 Add a line under `## Unreleased` in `CHANGELOG.md` for every change people will see, and describe features in
 `docs/FEATURES.md` and settings in `docs/SETTINGS.md`. `docs/ARCHITECTURE.md` is a tour of the source.

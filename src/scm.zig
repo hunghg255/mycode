@@ -498,7 +498,7 @@ pub const Scm = struct {
         const sci = c.interact(sc, .{ .focusable = true });
         s.list_focus = sci.focused;
         s.list_id = sci.id;
-        s.rows = .init(c.scroll.get(sci.id) orelse 0, if (sci.rect) |r| r.h else c.size.h);
+        s.rows = .init(@floatCast(c.scroll.get(sci.id) orelse 0), if (sci.rect) |r| r.h else c.size.h);
         if (sci.focused) {
             if (c.shortcut(.{ .key = 'a', .cmd = true })) {
                 for (s.changes) |ch| s.choose(ch.path);

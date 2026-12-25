@@ -239,8 +239,7 @@ zig build run -- ~/some/project`}</code>
 
       <footer>
         <p>
-          MyCode by <a href="https://github.com/hunghg255">hunghg255</a>, from{' '}
-          <a href="https://github.com/sorrycc/Mayoi">Mayoi</a> by chencheng. Released under the{' '}
+          MyCode by <a href="https://github.com/hunghg255">hunghg255</a>. Released under the{' '}
           <a href={`${repo}/blob/main/LICENSE`}>MIT license</a>.
         </p>
       </footer>

@@ -480,6 +480,7 @@ pub const Shell = struct {
     }
 
     pub fn view(sh: *Shell, c: *ui.Context) void {
+        sh.host.frame +%= 1;
         if (c.input.mouse.x > -1e5) sh.last_mouse = c.input.mouse;
         // The projects closed last frame go before this one builds: that
         // frame laid its text out after its view, from their strings.
