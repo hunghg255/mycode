@@ -3,6 +3,15 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
+## Unreleased
+
+- A terminal shown again with **Toggle Terminal**, opened, or chosen from its tabs takes the keyboard, even when the
+  palette that ran the command gave it back to the editor as it closed: typing went into the file.
+- A terminal in the hidden panel or a background tab no longer redraws the window for each piece of its output; what
+  it printed shows when it does.
+- Long runs of terminal output (a build, `cat` of a big file) scroll smoothly, with myzig's new terminal: the screen
+  is drawn at most 30 times a second while output floods in, and typing stays responsive.
+
 ## 0.9.3
 
 - MyCode opens in a moment with many projects kept from the last run: it read each one's Git status before showing

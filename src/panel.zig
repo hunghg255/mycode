@@ -23,6 +23,9 @@ pub const Host = struct {
     /// The settings' terminal font and copy on select, which open terminals
     /// follow as they change (set by the window each frame).
     font: Font = .{},
+    /// Counts the window's frames (`Shell.view`): a terminal drawn in the
+    /// last one is on screen, and only its output asks for a frame.
+    frame: u64 = 0,
 
     pub const Font = struct {
         size: f32 = 13,
@@ -67,11 +70,17 @@ pub const Term = struct {
     rect: ?ui.Rect = null,
     /// Rang its bell or asked for attention while out of sight.
     bell: bool = false,
+    /// The window's frame (`Host.frame`) that last drew it.
+    seen: u64 = std.math.maxInt(u64),
     /// What it asked attention for last: a notification's text (OSC 9,
     /// OSC 777), or its bell.
     alert_buf: [256]u8 = undefined,
     alert_len: usize = 0,
     focus: bool = true,
+    /// Builds left in which it takes the keyboard: a dialog closing (the
+    /// palette that ran Toggle Terminal) gives the focus it had back to
+    /// what had it before, in the build after, as with `Editors.focus_editor`.
+    focus_builds: u8 = 0,
 
     pub const Options = struct {
         dir: []const u8,
@@ -139,7 +148,9 @@ pub const Term = struct {
     fn onEvent(ctx: ?*anyopaque, t: *terminal.Terminal, ev: terminal.Event) void {
         const term: *Term = @ptrCast(@alignCast(ctx.?));
         switch (ev) {
-            .output => {},
+            // Not on screen (the panel shut, another tab or project): its
+            // output draws when it shows, not a frame of the window per batch.
+            .output => if (term.seen != term.host.frame) return,
             .bell => {
                 term.bell = true;
                 term.setAlert(&.{ "Bell from ", term.name() });
@@ -199,7 +210,8 @@ pub const Term = struct {
         var n: usize = 0;
         {
             const t = term.t;
-            t.lock.lockUncancelable(t.io);
+            // Ahead of the reader's next slice of output.
+            t.lockMain();
             defer t.lock.unlock(t.io);
             const pwd = t.vt.pwd();
             n = @min(pwd.len, buf.len);
@@ -215,6 +227,7 @@ pub const Term = struct {
 
     pub fn view(term: *Term, c: *ui.Context) void {
         c.keyed(term);
+        term.seen = term.host.frame;
         const box = ui.div(c).wFull().grow();
         defer {
             if (box.interaction().rect) |r| term.rect = r;
@@ -227,8 +240,17 @@ pub const Term = struct {
         o.font_features = f.features;
         o.font_weight = f.weight;
         o.copy_on_select = f.copy_on_select;
-        terminal.view(c, term.t, .{ .autofocus = term.focus });
+        // Opened, chosen or typed into: it takes the keyboard from whatever
+        // has it (an editor, the Explorer).
+        if (term.focus) term.focus_builds = 3;
         term.focus = false;
+        const take = term.focus_builds > 0;
+        if (take) {
+            term.focus_builds -= 1;
+            // Built again at once, so the focus a dialog gives back is taken.
+            if (term.focus_builds > 0) c.changed = true;
+        }
+        terminal.view(c, term.t, .{ .focus = take });
         term.bell = false;
     }
 };

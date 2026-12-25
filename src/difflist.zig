@@ -551,10 +551,10 @@ pub const DiffList = struct {
                 } else dl.reveal_entry = null;
             }
         }
-        const to: ?f32 = if (dl.scroll_to) |i| @as(f32, @floatFromInt(i)) * row_h else null;
+        const to: ?f64 = if (dl.scroll_to) |i| @as(f64, @floatFromInt(i)) * row_h else null;
         dl.scroll_to = null;
         const list_id = c.peekId(null);
-        const top_row: usize = @intFromFloat(@max(0, @floor((to orelse c.scroll.get(list_id) orelse 0) / row_h)));
+        const top_row: usize = @intFromFloat(@max(0, @floor((to orelse c.scroll.get(list_id) orelse 0) / @as(f64, row_h))));
         dl.top_entry = if (top_row < n) dl.entryOf(top_row) else null;
         const sel_hunk = if (dl.sel < n) dl.hunkAt(dl.sel) else null;
         var rows = ui.list(c, .{ .count = n, .row_height = row_h, .scroll_to = to });

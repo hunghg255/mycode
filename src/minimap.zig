@@ -169,10 +169,10 @@ pub fn view(c: *ui.Context, d: *Doc, width_setting: f32, pal: *const themes.Pale
     const box = ui.div(c).w(width).hFull().clip().bg(.hex(pal.editor));
     defer box.end();
     const id = d.editor.area.scroll_id;
-    const scroll = c.scroll.get(id) orelse 0;
+    const scroll: f32 = @floatCast(c.scroll.get(id) orelse 0);
     // How far the editor scrolls, from its last layout (`scroll_max` is
     // kept only for boxes that follow their end).
-    const end = c.scroll_limit.get(id) orelse m.end;
+    const end: f32 = if (c.scroll_limit.get(id)) |e| @floatCast(e) else m.end;
     m.end = end;
     var g: Geo = .of(d.editor.area.doc.lineCount(), scroll, end, m.height);
     const hovered = box.hovered();

@@ -107,7 +107,7 @@ export const groups: Group[] = [
       { title: 'Go to line and symbol', text: 'Type `:42` to go to line 42, or `@` to list the file’s functions, types and headings.' },
       { title: 'Command palette', text: 'Type `>` or press ⇧⌘P to run any command by name, with its menu, its shortcut and a check when it is on.' },
       { title: 'Find and replace', text: '⌘F and ⌥⌘F, with match case, whole word and regular expressions. Large files are searched in the background.' },
-      { title: 'Search in files', text: '⇧⌘F searches every file as you type, with files to include and exclude (`*.go, web/**`). Unsaved edits are searched as they are in the editor.' },
+      { title: 'Search in files', text: '⇧⌘F searches every file as you type, with files to include and exclude (`*.zig, docs/**`). Unsaved edits are searched as they are in the editor.' },
       { title: 'Replace in files', text: '⇧⌘H shows each match struck out with its replacement. Replace one match, one file, or all; open files change as one step of undo.' },
     ],
     shots: [
@@ -171,7 +171,7 @@ export const groups: Group[] = [
     features: [
       { title: 'Panel or tab', text: 'Run several terminals, move one between the panel and a column by dragging it, and maximize the panel.' },
       { title: 'Profiles', text: 'PowerShell, Command Prompt, Git Bash, the shells of `/etc/shells`, or your own in `terminalProfiles`.' },
-      { title: 'Open file paths', text: 'Ctrl+click (⌘-click on macOS) on `src/app.go:12:5` opens the file at its line and column; links open in the browser.' },
+      { title: 'Open file paths', text: 'Ctrl+click (⌘-click on macOS) on `src/main.zig:12:5` opens the file at its line and column; links open in the browser.' },
       { title: 'Made for agents', text: 'Dropped files type their quoted paths, and ⌘V with an image on the clipboard lets Claude Code paste the screenshot.' },
       { title: 'Copy on select', text: 'Selecting text copies it, as in Ghostty and iTerm2: a drag, a double click for a word, a triple click for a line.' },
       { title: 'Bell marks', text: 'A terminal out of sight that rings its bell or sends a notification marks its project in the accent color.' },

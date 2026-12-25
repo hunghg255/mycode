@@ -250,6 +250,21 @@ const cases = [_]Case{
         },
     },
     .{
+        // Toggle Terminal from the palette gives the terminal the keyboard:
+        // the palette, closing, gave it back to the editor, which took the
+        // typing. A file opened after it takes the keyboard back.
+        .name = "a terminal shown again takes the keys from the editor",
+        .files = &.{.{ .path = "alpha/a.txt", .data = "first\n" }},
+        .runs = &.{
+            .{ .open = &.{"alpha"}, .script = "frames:3;" ++ palette ++ "New Terminal;key:enter;live:2;shortcut:ctrl+p;type:a.txt;key:enter;frames:6;" ++ palette ++ "Toggle Terminal;key:enter;frames:3;" ++ palette ++ "Toggle Terminal;key:enter;frames:3;type:zzz;shortcut:ctrl+s;frames:3" },
+        },
+        .check = struct {
+            fn f(t: *T) !void {
+                try t.expectFile("alpha/a.txt", "first\n");
+            }
+        }.f,
+    },
+    .{
         // Scrolled into a block, its line sticks above the editor: that once
         // changed the editor's id, which lost its scroll, which took the
         // line away, every other frame.
