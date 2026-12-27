@@ -94,6 +94,12 @@ pub const Doc = struct {
     /// file (`settled`).
     edit_version: u64 = std.math.maxInt(u64),
     changed_at: f64 = 0,
+    /// Its copy for a crash (`backups.zig`): named once written, the text's
+    /// version it holds, and since when it lacks a change.
+    backup_id: [12]u8 = undefined,
+    backup_written: bool = false,
+    backup_version: u64 = 0,
+    backup_since: ?f64 = null,
     /// The tabs showing it: two columns can share a file's text and undo.
     refs: u32 = 1,
     /// The change whose HEAD lines show in a box (a gutter mark clicked).
@@ -143,6 +149,8 @@ pub const Doc = struct {
     pub fn destroy(d: *Doc) void {
         // A read of HEAD's text still running finds it gone.
         jobs.gone(d);
+        // Closed: its tab asked about its changes first.
+        @import("backups.zig").forget(d);
         d.editor.deinit();
         if (d.md) |*m| m.deinit();
         var mi = d.md_images.iterator();

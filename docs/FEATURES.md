@@ -51,6 +51,12 @@ A changed file saves:
 
 Closing a changed file saves it without asking. Untitled files wait for ⌘S. Turn this off from **File → Auto Save**.
 
+Unsaved changes survive a crash. About a second after a change, MyCode writes a copy of each file with unsaved edits,
+untitled files included, in `Recovery` beside `settings.json` (a few seconds for files over 4 MB). If MyCode crashes,
+is killed or the computer loses power, the next start opens those files again with their edits, unsaved, and shows
+**Restored unsaved changes**. Undo takes a restored file back to what is on disk. Saving, reloading or closing a file
+removes its copy, and a second MyCode window leaves the other's copies alone.
+
 ### Editing
 
 - Tab and ⇧Tab indent and outdent, using tabs or spaces to match the file.

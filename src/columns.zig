@@ -315,13 +315,14 @@ pub const Editors = struct {
         return it;
     }
 
-    pub fn newUntitled(e: *Editors) !void {
+    pub fn newUntitled(e: *Editors) !*Doc {
         const d = try Doc.create(e.gpa, e.io, "");
         e.untitled += 1;
         d.untitled_len = @intCast((std.fmt.bufPrint(&d.untitled_buf, "Untitled-{d}", .{e.untitled}) catch unreachable).len);
         const it = try e.newItem(.{ .file = d }, false);
         _ = try e.add(it, e.fileColumn());
         e.focus_editor = 3;
+        return d;
     }
 
     fn saveItem(it: *Item) void {
@@ -561,6 +562,7 @@ pub const Editors = struct {
                     d.edited_at = c.time;
                     it.preview = false;
                 }
+                if (@import("backups.zig").tick(d, c.time)) |left| c.frameIn(@floatCast(left));
                 if (!e.auto_save or !d.dirty() or d.path.len == 0) continue;
                 const left = d.edited_at + 1.0 - c.time;
                 if (left <= 0) d.save() catch {} else c.frameIn(@floatCast(left));

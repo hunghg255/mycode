@@ -5,6 +5,8 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- Unsaved changes survive a crash: MyCode keeps a copy of every file with unsaved edits, untitled files included, about
+  a second after each change, and the next start opens them again with **Restored unsaved changes**.
 - The **Explorer** no longer freezes when files change on disk (a build, a checkout, a package install): the open
   folders are read again in the background, and their old entries stay shown until then. Files and folders sort the
   way people count, so `file2` comes before `file10`.
