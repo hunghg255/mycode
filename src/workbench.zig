@@ -168,6 +168,7 @@ pub const Workbench = struct {
         wb.quick.is_on = Shell.isOn;
         wb.watcher = FsWatch.start(gpa, io, r, wb, onDiskChange);
         @import("jobs.zig").live(wb, gpa);
+        wb.quick.prefetch();
         return wb;
     }
 
@@ -203,7 +204,8 @@ pub const Workbench = struct {
         const wb: *Workbench = @ptrCast(@alignCast(ctx));
         const ch = if (wb.watcher) |w| w.take() else return;
         if (ch.files) {
-            wb.explorer.refresh();
+            wb.search.filesChanged();
+            wb.explorer.refreshSoon();
             wb.editors.reloadChanged();
         }
         if (ch.git or ch.files) wb.refreshGitSoon();
@@ -383,7 +385,7 @@ pub const Workbench = struct {
         if (wb.refresh_next) {
             wb.refresh_next = false;
             wb.editors.reloadChanged();
-            wb.explorer.refresh();
+            wb.explorer.refreshSoon();
             // What Git ignores too: read with the status, in the background.
             wb.git_ignored = true;
             wb.refreshGitSoon();

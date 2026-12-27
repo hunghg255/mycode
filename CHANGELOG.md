@@ -3,6 +3,33 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
+## Unreleased
+
+- Unsaved changes survive a crash: MyCode keeps a copy of every file with unsaved edits, untitled files included, about
+  a second after each change, and the next start opens them again with **Restored unsaved changes**.
+- The **Explorer** no longer freezes when files change on disk (a build, a checkout, a package install): the open
+  folders are read again in the background, and their old entries stay shown until then. Files and folders sort the
+  way people count, so `file2` comes before `file10`.
+- Undo keeps at most 64 MB of history per file, dropping the oldest steps first, so formatting or replacing all in a
+  large file again and again no longer fills the memory.
+- **Quick Open** (Ctrl+P) opens without a pause in large folders: the file list is read on a thread as the project
+  opens, and again in the background each time it opens, showing the last one meanwhile. With 60 000 files it took
+  110 ms each time and now takes about 13 ms. Only the best 200 matches are sorted, a query typed on from the last one
+  looks only among what that one matched, and a letter at a camelCase hump counts as a word start (`qo` finds
+  `QuickOpen.zig`).
+- Borders stay sharp at 125% and 150% display scaling, and a list or header at the edge of a rounded panel no longer
+  paints over its border.
+- Jumping far into a long file (Go to Line, a search result, dragging the scroll bar) no longer stutters while the
+  editor catches up with its colors: a frame of that took 22 ms for an 80 000-line file, and now takes 13 ms.
+- **Search** in files is about eight times faster: four threads share the files, each file is searched whole and only
+  the lines with a match are looked at, and a search ignoring case looks for the query's rarest letter first. A word
+  found in one file of 3 000 took 230–340 ms and now takes about 35 ms. Typing in the search box no longer lists the
+  folder's files on each key: the list is kept until the disk changes.
+- Typing in a large file no longer lags: the gutter's marks, the outline's symbols and the merge conflicts of a file
+  over 1 MB are found again once typing pauses, not on each key. A key in an 80 000-line file took 29 ms (40 ms in a Git
+  repository) and now takes about 5 ms.
+- Saving a file (and auto-save) reads Git's status in the background, not on the main thread.
+
 ## 0.9.4
 
 - A terminal shown again with **Toggle Terminal**, opened, or chosen from its tabs takes the keyboard, even when the

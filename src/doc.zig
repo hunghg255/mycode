@@ -29,6 +29,12 @@ pub const Colors = struct {
 /// Shared by every file: the theme's colors for the marks.
 pub var colors: Colors = .{};
 
+/// The size past which `Doc.settled` waits for a pause in typing.
+const settle_bytes = 1 << 20;
+/// How long a pause, s: about a quarter second between two keys is
+/// typing still; past it, the marks and symbols catch up at once.
+const settle_s: f64 = 0.3;
+
 pub const Doc = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
@@ -82,6 +88,18 @@ pub const Doc = struct {
     /// Conflict blocks, found again as the text changes.
     blocks: []conflicts.Block = &.{},
     blocks_version: u64 = std.math.maxInt(u64),
+    /// The text's version last seen in a frame, and when it changed
+    /// (`ui.Context.time`): the work done again on the whole text (the
+    /// gutter's diff, the symbols) waits for typing to pause in a large
+    /// file (`settled`).
+    edit_version: u64 = std.math.maxInt(u64),
+    changed_at: f64 = 0,
+    /// Its copy for a crash (`backups.zig`): named once written, the text's
+    /// version it holds, and since when it lacks a change.
+    backup_id: [12]u8 = undefined,
+    backup_written: bool = false,
+    backup_version: u64 = 0,
+    backup_since: ?f64 = null,
     /// The tabs showing it: two columns can share a file's text and undo.
     refs: u32 = 1,
     /// The change whose HEAD lines show in a box (a gutter mark clicked).
@@ -131,6 +149,8 @@ pub const Doc = struct {
     pub fn destroy(d: *Doc) void {
         // A read of HEAD's text still running finds it gone.
         jobs.gone(d);
+        // Closed: its tab asked about its changes first.
+        @import("backups.zig").forget(d);
         d.editor.deinit();
         if (d.md) |*m| m.deinit();
         var mi = d.md_images.iterator();
@@ -265,6 +285,24 @@ pub const Doc = struct {
         j.spec = std.fmt.allocPrint(d.gpa, "HEAD:{s}", .{rel}) catch return j.free();
         std.mem.replaceScalar(u8, j.spec, '\\', '/');
         jobs.spawn(BaseJob, j, BaseJob.work, BaseJob.done) catch j.free();
+    }
+
+    /// Whether typing has paused long enough to redo what reads the whole
+    /// text: always in a file under `settle_bytes`; past it, `settle_s`
+    /// after the last change (a frame is asked for then). Winc waits
+    /// likewise: an 80 000-line file took 40 ms a key, its diff and symbols
+    /// found again each time.
+    pub fn settled(d: *Doc, c: *ui.Context) bool {
+        const v = d.editor.area.doc.version;
+        if (v != d.edit_version) {
+            d.edit_version = v;
+            d.changed_at = c.time;
+        }
+        if (d.editor.area.doc.rope.len() < settle_bytes) return true;
+        const since = c.time - d.changed_at;
+        if (since >= settle_s) return true;
+        c.frameIn(@floatCast(settle_s - since));
+        return false;
     }
 
     /// The marks of the lines changed since HEAD, made again when the text changed.

@@ -8,6 +8,7 @@ const fs = @import("fs.zig");
 const git = @import("git.zig");
 const glob = @import("glob.zig");
 const icons = @import("icons.zig");
+const jobs = @import("jobs.zig");
 
 pub const Event = union(enum) {
     none,
@@ -52,6 +53,10 @@ pub const Explorer = struct {
     /// Explorer dropped on a row copy into its folder (`dropTarget`).
     drop_rows: std.ArrayList(DropRow) = .empty,
     area_rect: ?ui.Rect = null,
+    /// Folders read again on a thread (`refreshSoon`), and another
+    /// reading asked for while it ran.
+    reading: bool = false,
+    read_again: bool = false,
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, root: []const u8) Explorer {
         var e: Explorer = .{ .gpa = gpa, .io = io, .root = root };
@@ -60,6 +65,7 @@ pub const Explorer = struct {
     }
 
     pub fn deinit(e: *Explorer) void {
+        jobs.gone(e);
         e.drop_rows.deinit(e.gpa);
         e.dropKids();
         e.kids.deinit(e.gpa);
@@ -96,6 +102,95 @@ pub const Explorer = struct {
         e.dropKids();
     }
 
+    /// Reads the folders shown on a thread, and shows them once read: the
+    /// old entries meanwhile. A change on disk (a build writing files, a
+    /// checkout) read every open folder again within the next frame, which
+    /// froze it on a big tree or a network drive, as Winc reads them off
+    /// its window thread. One reading at a time; asked again, one follows.
+    pub fn refreshSoon(e: *Explorer) void {
+        if (e.reading) {
+            e.read_again = true;
+            return;
+        }
+        const j = e.gpa.create(ReadJob) catch return e.refresh();
+        j.* = .{ .e = e, .gpa = e.gpa, .io = e.io };
+        var it = e.kids.keyIterator();
+        while (it.next()) |k| {
+            const d = e.gpa.dupe(u8, k.*) catch continue;
+            j.dirs.append(e.gpa, d) catch e.gpa.free(d);
+        }
+        if (j.dirs.items.len == 0) return j.free();
+        jobs.live(e, e.gpa);
+        e.reading = true;
+        jobs.spawn(ReadJob, j, ReadJob.work, ReadJob.done) catch {
+            e.reading = false;
+            j.free();
+            e.refresh();
+        };
+    }
+
+    const ReadJob = struct {
+        e: *Explorer,
+        gpa: std.mem.Allocator,
+        io: std.Io,
+        dirs: std.ArrayList([]u8) = .empty,
+        /// Each folder's entries, or null where it couldn't be read.
+        read: std.ArrayList(?[]fs.Entry) = .empty,
+
+        fn work(j: *ReadJob) void {
+            for (j.dirs.items) |d| j.read.append(j.gpa, fs.list(j.gpa, j.io, d) catch null) catch return;
+        }
+
+        fn free(j: *ReadJob) void {
+            for (j.read.items) |r| if (r) |l| fs.freeList(j.gpa, l);
+            j.read.deinit(j.gpa);
+            for (j.dirs.items) |d| j.gpa.free(d);
+            j.dirs.deinit(j.gpa);
+            j.gpa.destroy(j);
+        }
+
+        fn done(j: *ReadJob) void {
+            defer j.free();
+            if (!jobs.isAlive(j.e)) return;
+            const e = j.e;
+            e.reading = false;
+            for (j.read.items, 0..) |r, i| {
+                const d = j.dirs.items[i];
+                // Gone from disk, or no longer read: shown as it is next time.
+                const entries = r orelse {
+                    if (e.kids.fetchRemove(d)) |kv| e.gpa.free(kv.value);
+                    continue;
+                };
+                if (!e.kids.contains(d)) continue;
+                const slice = e.take(entries) orelse continue;
+                const gop = e.kids.getOrPut(e.gpa, e.intern(d)) catch {
+                    e.gpa.free(slice);
+                    continue;
+                };
+                if (gop.found_existing) e.gpa.free(gop.value_ptr.*);
+                gop.value_ptr.* = slice;
+            }
+            jobs.wake();
+            if (e.read_again) {
+                e.read_again = false;
+                e.refreshSoon();
+            }
+        }
+    };
+
+    /// A folder's entries as the tree keeps them: excluded ones left out,
+    /// folders noted.
+    fn take(e: *Explorer, entries: []const fs.Entry) ?[]const []const u8 {
+        var out: std.ArrayList([]const u8) = .empty;
+        for (entries) |en| {
+            if (e.excluded(en.path)) continue;
+            const p = e.intern(en.path);
+            if (en.dir) e.dirs.put(e.gpa, p, {}) catch {};
+            out.append(e.gpa, p) catch {};
+        }
+        return out.toOwnedSlice(e.gpa) catch null;
+    }
+
     pub fn isDir(e: *const Explorer, path: []const u8) bool {
         return e.dirs.contains(path);
     }
@@ -117,14 +212,7 @@ pub const Explorer = struct {
         if (e.kids.get(item)) |k| return k;
         const entries = fs.list(e.gpa, e.io, item) catch &.{};
         defer if (entries.len > 0) fs.freeList(e.gpa, entries);
-        var out: std.ArrayList([]const u8) = .empty;
-        for (entries) |en| {
-            if (e.excluded(en.path)) continue;
-            const p = e.intern(en.path);
-            if (en.dir) e.dirs.put(e.gpa, p, {}) catch {};
-            out.append(e.gpa, p) catch {};
-        }
-        const slice = out.toOwnedSlice(e.gpa) catch return &.{};
+        const slice = e.take(entries) orelse return &.{};
         e.kids.put(e.gpa, item, slice) catch {
             e.gpa.free(slice);
             return &.{};

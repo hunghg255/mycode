@@ -5,6 +5,7 @@
 //! a name is typed), `:42` or `:42:7` to a line and column; a footer names
 //! the keys and the prefixes.
 const std = @import("std");
+const jobs = @import("jobs.zig");
 const myzig = @import("myzig");
 const ui = myzig.ui;
 const fs = @import("fs.zig");
@@ -54,6 +55,13 @@ pub const QuickOpen = struct {
     focus: u8 = 0,
     filtered_for: [1024]u8 = undefined,
     filtered_len: ?usize = null,
+    /// Every file the last query matched (not only the best shown): a
+    /// query typed on from it looks only among them.
+    matched: std.ArrayList(u32) = .empty,
+    matched_valid: bool = false,
+    matched_for: std.ArrayList(u8) = .empty,
+    /// A thread lists the files again.
+    listing: bool = false,
     /// The symbols of the file shown, for `@`; set by the workbench.
     syms: []const symbols.Symbol = &.{},
     sym_hits: std.ArrayList(usize) = .empty,
@@ -69,6 +77,9 @@ pub const QuickOpen = struct {
     is_on: ?*const fn (ctx: *anyopaque, cmd: commands.Cmd) bool = null,
 
     pub fn deinit(q: *QuickOpen) void {
+        jobs.gone(q);
+        q.matched.deinit(q.gpa);
+        q.matched_for.deinit(q.gpa);
         if (q.files.len > 0) fs.freeStrings(q.gpa, q.files);
         q.hits.deinit(q.gpa);
         q.entries.deinit(q.gpa);
@@ -88,11 +99,72 @@ pub const QuickOpen = struct {
         q.dialog.show();
     }
 
-    /// Lists the files again: Git's, else a walk of the folder.
+    /// Lists the files again: Git's, else a walk of the folder. The first
+    /// time at once; after, the last list shows while a thread lists them
+    /// again (60 000 files took 110 ms of the main thread at each Ctrl+P).
     pub fn reload(q: *QuickOpen) void {
-        const files = git.listFiles(q.gpa, q.io, q.root) catch fs.walk(q.gpa, q.io, q.root, 50_000) catch return;
+        if (q.files.len == 0) {
+            const files = list(q.gpa, q.io, q.root) catch return;
+            q.setFiles(files);
+            return;
+        }
+        q.prefetch();
+    }
+
+    /// Lists the files on a thread, unless one already does: as the
+    /// project opens, so that the first Ctrl+P has them.
+    pub fn prefetch(q: *QuickOpen) void {
+        if (q.listing) return;
+        const Job = struct {
+            q: *QuickOpen,
+            gpa: std.mem.Allocator,
+            io: std.Io,
+            root: []u8,
+            files: ?[][]const u8 = null,
+
+            fn work(j: *@This()) void {
+                j.files = list(j.gpa, j.io, j.root) catch null;
+            }
+
+            fn done(j: *@This()) void {
+                defer {
+                    j.gpa.free(j.root);
+                    j.gpa.destroy(j);
+                }
+                // The same quick open still there, for the same folder.
+                if (!jobs.isAlive(j.q)) {
+                    if (j.files) |f| fs.freeStrings(j.gpa, f);
+                    return;
+                }
+                j.q.listing = false;
+                const files = j.files orelse return;
+                if (!std.mem.eql(u8, j.q.root, j.root)) return fs.freeStrings(j.gpa, files);
+                j.q.setFiles(files);
+                jobs.wake();
+            }
+        };
+        const j = q.gpa.create(Job) catch return;
+        j.* = .{ .q = q, .gpa = q.gpa, .io = q.io, .root = q.gpa.dupe(u8, q.root) catch return q.gpa.destroy(j) };
+        jobs.live(q, q.gpa);
+        q.listing = true;
+        jobs.spawn(Job, j, Job.work, Job.done) catch {
+            q.listing = false;
+            q.gpa.free(j.root);
+            q.gpa.destroy(j);
+        };
+    }
+
+    fn list(gpa: std.mem.Allocator, io: std.Io, root: []const u8) ![][]const u8 {
+        return git.listFiles(gpa, io, root) catch fs.walk(gpa, io, root, 50_000);
+    }
+
+    /// Takes a new list (owned): what was filtered is filtered again.
+    fn setFiles(q: *QuickOpen, files: [][]const u8) void {
         if (q.files.len > 0) fs.freeStrings(q.gpa, q.files);
         q.files = files;
+        q.matched.clearRetainingCapacity();
+        q.matched_valid = false;
+        q.filtered_len = null;
     }
 
     pub fn noteOpened(q: *QuickOpen, rel: []const u8) void {
@@ -173,18 +245,68 @@ pub const QuickOpen = struct {
             return;
         }
         if (std.mem.startsWith(u8, text, ":")) return;
-        for (q.files, 0..) |f, i| {
+        // The recent files' ranks, looked up by path rather than compared
+        // with each of the 50 for every file.
+        var recent: std.StringHashMapUnmanaged(usize) = .empty;
+        defer recent.deinit(q.gpa);
+        for (q.recent.items, 0..) |r, i| recent.put(q.gpa, r, i) catch {};
+        // Typed on from the last query: only what that one matched can match.
+        const narrow = q.matched_valid and q.matched_for.items.len > 0 and std.mem.startsWith(u8, text, q.matched_for.items);
+        var kept: std.ArrayList(u32) = .empty;
+        defer kept.deinit(q.gpa);
+        if (narrow) kept.appendSlice(q.gpa, q.matched.items) catch {};
+        q.matched.clearRetainingCapacity();
+        const consider: usize = if (narrow) kept.items.len else q.files.len;
+        for (0..consider) |k| {
+            const i: usize = if (narrow) kept.items[k] else k;
+            const f = q.files[i];
             var s = score(f, text) orelse continue;
-            if (q.recentRank(f)) |r| s += 1000 - @as(i32, @intCast(r));
+            q.matched.append(q.gpa, @intCast(i)) catch {};
+            if (recent.get(f)) |r| s += 1000 - @as(i32, @intCast(r));
             q.hits.append(q.gpa, .{ .index = i, .score = s }) catch break;
         }
-        std.mem.sort(Hit, q.hits.items, q, struct {
-            fn lt(qq: *QuickOpen, a: Hit, b: Hit) bool {
-                if (a.score != b.score) return a.score > b.score;
-                return qq.files[a.index].len < qq.files[b.index].len;
+        q.matched_for.clearRetainingCapacity();
+        q.matched_for.appendSlice(q.gpa, text) catch {};
+        q.matched_valid = q.matched_for.items.len == text.len;
+        // The best `max_results` chosen first, only they sorted: sorting
+        // every match of a letter (all 60 000 files) took most of a key.
+        if (q.hits.items.len > max_results) {
+            select(q, q.hits.items, max_results);
+            q.hits.shrinkRetainingCapacity(max_results);
+        }
+        std.mem.sort(Hit, q.hits.items, q, better);
+    }
+
+    fn better(qq: *QuickOpen, a: Hit, b: Hit) bool {
+        if (a.score != b.score) return a.score > b.score;
+        const la = qq.files[a.index].len;
+        const lb = qq.files[b.index].len;
+        if (la != lb) return la < lb;
+        return a.index < b.index;
+    }
+
+    /// Puts the `k` best hits (by `better`) first, in no order (quickselect).
+    fn select(q: *QuickOpen, hs: []Hit, k: usize) void {
+        var lo: usize = 0;
+        var hi: usize = hs.len;
+        while (hi - lo > 1) {
+            const pivot = hs[lo + (hi - lo) / 2];
+            // Three ways: better than the pivot, equal, worse.
+            var lt: usize = lo;
+            var i: usize = lo;
+            var gt: usize = hi;
+            while (i < gt) {
+                if (better(q, hs[i], pivot)) {
+                    std.mem.swap(Hit, &hs[i], &hs[lt]);
+                    lt += 1;
+                    i += 1;
+                } else if (better(q, pivot, hs[i])) {
+                    gt -= 1;
+                    std.mem.swap(Hit, &hs[i], &hs[gt]);
+                } else i += 1;
             }
-        }.lt);
-        if (q.hits.items.len > max_results) q.hits.shrinkRetainingCapacity(max_results);
+            if (k < lt) hi = lt else if (k >= gt) lo = gt else return;
+        }
     }
 
     fn count(q: *const QuickOpen) usize {
@@ -504,7 +626,9 @@ pub fn score(hay: []const u8, needle: []const u8) ?i32 {
         if (hi == hay.len) return null;
         s += 1;
         if (prev != null and prev.? + 1 == hi) s += 5;
-        if (hi == 0 or std.mem.indexOfScalar(u8, "/\\_-. ", hay[hi - 1]) != null) s += 3;
+        if (hi == 0 or std.mem.indexOfScalar(u8, "/\\_-. ", hay[hi - 1]) != null) s += 3
+        // A camelCase hump starts a word too: "qo" finds QuickOpen.zig first.
+        else if (std.ascii.isUpper(hay[hi]) and std.ascii.isLower(hay[hi - 1])) s += 3;
         if (hi > base) s += 2;
         prev = hi;
         hi += 1;
@@ -518,6 +642,7 @@ test score {
     try std.testing.expect(score("cmd/mayoi/main.go", "main") != null);
     try std.testing.expect(score("cmd/mayoi/main.go", "xyz") == null);
     try std.testing.expect(score("src/main.zig", "main").? > score("src/m_a_i_n.zig", "main").?);
+    try std.testing.expect(score("src/QuickOpen.zig", "qo").? > score("src/quixotic.zig", "qo").?);
 }
 
 test lineCol {
@@ -530,4 +655,22 @@ test positions {
     var buf: [8]usize = undefined;
     const p = positions("src/main.zig", "mz", &buf);
     try std.testing.expectEqualSlices(usize, &.{ 4, 9 }, p);
+}
+
+test "the best hits chosen then sorted are the first of all hits sorted" {
+    var prng: std.Random.DefaultPrng = .init(11);
+    const r = prng.random();
+    var q: QuickOpen = .{ .gpa = std.testing.allocator, .io = std.testing.io, .root = "" };
+    var names: [600][]const u8 = undefined;
+    var bufs: [600][8]u8 = undefined;
+    for (&names, &bufs) |*n, *b| n.* = b[0..r.uintLessThan(usize, 8)];
+    q.files = &names;
+    var all: [600]Hit = undefined;
+    for (&all, 0..) |*h, i| h.* = .{ .index = i, .score = r.intRangeAtMost(i32, 0, 30) };
+    var sorted = all;
+    std.mem.sort(Hit, &sorted, &q, QuickOpen.better);
+    var picked = all;
+    q.select(&picked, max_results);
+    std.mem.sort(Hit, picked[0..max_results], &q, QuickOpen.better);
+    for (sorted[0..max_results], picked[0..max_results]) |a, b| try std.testing.expectEqual(a.index, b.index);
 }

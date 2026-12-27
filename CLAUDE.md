@@ -19,15 +19,17 @@ zig build run -- <folder-or-file>            # run the app
 zig build test                               # unit tests
 zig build uitest                             # UI tests: the app run headless with scripts (uitest/main.zig)
 zig build uitest -- NAME                     # the UI tests whose names hold NAME
+zig build bench                              # frame times of the release build on large files, against budgets (bench/main.zig)
 ../myzig/cli/zig-out/bin/myzig build --optimize safe   # dist/windows-x86_64: the app, a zip and the installer
 MYCODE_DATA_DIR=<dir> zig-out/bin/mycode.exe <folder> --myzig-dark --myzig-snapshot=shot.png \
     --myzig-script="frames:3;click:a.txt;shortcut:ctrl+p;type:x;key:enter;live:1"   # one headless run
 ```
 
-Script steps (myzig's `ui.Tester.runScript`): `click:TEXT`, `move:TEXT` (fails when the text isn't shown),
-`drag:x,y>x,y` (points; the same point twice is a click), `type:`, `key:enter|backspace|escape|f2…`,
-`shortcut:ctrl+shift+p`, `frames:N`, `wait:S`, `live:S` (the real event loop, for Git and search results). The
-snapshot is 1280x820 points at 2x. Text drawn by the code editor isn't found by `move:`.
+Script steps (myzig's `ui.Tester.runScript`): `click:TEXT`, `move:TEXT` (fails when the text isn't shown;
+`move:X,Y` a point), `drag:x,y>x,y` (points; the same point twice is a click), `type:`,
+`key:enter|backspace|escape|f2…`, `shortcut:ctrl+shift+p`, `wheel:DY`, `frames:N`, `wait:S`, `live:S` (the real event
+loop, for Git and search results). The snapshot is 1280x820 points at 2x. Text drawn by the code editor isn't found
+by `move:`. `--myzig-times=FILE` writes each frame's time with its step, which `zig build bench` reads.
 
 Scripts under `scripts/` are bash (Git Bash on Windows).
 

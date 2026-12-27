@@ -54,6 +54,32 @@ const cases = [_]Case{
         .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;click:b.txt;frames:2;key:delete;frames:2;move:It goes to the Recycle Bin." }},
     },
     .{
+        // A crashed instance's copy of an unsaved file: opened again, unsaved,
+        // and the session it was in is taken away once restored.
+        .name = "unsaved changes left by a crash open again",
+        .files = files_ab,
+        .settings = "{\"autoSave\": false}",
+        .setup = struct {
+            fn f(t: *T) !void {
+                const a = try t.path("alpha/a.txt");
+                defer t.gpa.free(a);
+                const index = try std.fmt.allocPrint(t.gpa, "c1\t{s}\t\t0\t0\n", .{a});
+                defer t.gpa.free(index);
+                try t.write(.{ .path = "data/Recovery/editors/crashed01/index", .data = index });
+                try t.write(.{ .path = "data/Recovery/editors/crashed01/c1", .data = "restored text\n" });
+            }
+        }.f,
+        .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;move:Restored unsaved changes;shortcut:ctrl+s;frames:3" }},
+        .check = struct {
+            fn f(t: *T) !void {
+                try t.expectFile("alpha/a.txt", "restored text\n");
+                const p = try t.path("data/Recovery/editors/crashed01");
+                defer t.gpa.free(p);
+                if (Dir.cwd().access(t.io, p, .{})) |_| return error.CopyKept else |_| {}
+            }
+        }.f,
+    },
+    .{
         .name = "welcome page shows with no file open",
         .files = files_ab,
         .runs = &.{.{ .open = &.{"alpha"}, .script = "frames:3;move:START;move:Quick Open…" }},

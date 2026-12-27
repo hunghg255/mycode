@@ -380,6 +380,7 @@ pub fn main(init: std.process.Init) !void {
         const jobs = @import("jobs.zig");
         if (!jobs.drain(io, 3000)) std.process.exit(0);
         jobs.flush();
+        @import("backups.zig").stop();
         jobs.deinit(gpa);
         m.shells.deinit(gpa);
         m.keymap.deinit();
@@ -422,9 +423,37 @@ pub fn main(init: std.process.Init) !void {
         if (m.focused) |sh| sh.show(@min(m.state.f.active, sh.projects.items.len - 1));
     } else for (roots.items) |r| try m.newWindow(&.{r});
     for (files.items) |f| if (m.focused) |sh| if (sh.active()) |wb| @import("wb_files.zig").openPath(wb, f, false);
+    // Copies of unsaved files: not for headless runs on the user's own data
+    // (they would take a crashed instance's copies), only on a folder of
+    // their own (MYCODE_DATA_DIR, as the UI tests give).
+    if (!dev or init.environ_map.get("MYCODE_DATA_DIR") != null) {
+        const backups = @import("backups.zig");
+        backups.start(gpa, io, m.store.dir);
+        if (m.focused) |sh| if (sh.active()) |wb| {
+            const n = backups.restore(.{ .ctx = sh, .open = openForRestore });
+            if (n > 0) _ = wb.toasts.add(.{ .title = "Restored unsaved changes", .description = "Files with edits not saved when MyCode last closed are open again, unsaved." });
+        };
+    }
     if (m.focused) |sh| m.updates.window = sh.window;
     m.updates.startTimer();
     try app.run();
+}
+
+/// Opens a file for `backups.restore` in the project holding it, else the
+/// active one; an empty path is a new untitled file.
+fn openForRestore(ctx: *anyopaque, path: []const u8) ?*@import("doc.zig").Doc {
+    const sh: *Shell = @ptrCast(@alignCast(ctx));
+    var wb = sh.active() orelse return null;
+    if (path.len == 0) return wb.editors.newUntitled() catch null;
+    for (sh.projects.items) |p| if (fs.relative(p.root, path).len < path.len) {
+        wb = p;
+        break;
+    };
+    const it = wb.editors.openFile(path, false) catch return null;
+    return switch (it.body) {
+        .file => |d| d,
+        else => null,
+    };
 }
 
 /// The app, for `redrawAll` (main thread only).
@@ -468,4 +497,5 @@ test {
     _ = @import("wb_files.zig");
     _ = termprofiles;
     _ = @import("utf8.zig");
+    _ = @import("backups.zig");
 }
