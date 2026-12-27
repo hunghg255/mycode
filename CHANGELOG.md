@@ -5,6 +5,11 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- The **Explorer** no longer freezes when files change on disk (a build, a checkout, a package install): the open
+  folders are read again in the background, and their old entries stay shown until then. Files and folders sort the
+  way people count, so `file2` comes before `file10`.
+- Undo keeps at most 64 MB of history per file, dropping the oldest steps first, so formatting or replacing all in a
+  large file again and again no longer fills the memory.
 - **Quick Open** (Ctrl+P) opens without a pause in large folders: the file list is read on a thread as the project
   opens, and again in the background each time it opens, showing the last one meanwhile. With 60 000 files it took
   110 ms each time and now takes about 13 ms. Only the best 200 matches are sorted, a query typed on from the last one

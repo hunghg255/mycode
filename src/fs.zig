@@ -55,7 +55,54 @@ fn isDir(io: Io, parent: []const u8, name: []const u8) bool {
 
 fn lessThan(_: void, a: Entry, b: Entry) bool {
     if (a.dir != b.dir) return a.dir;
-    return std.ascii.lessThanIgnoreCase(std.fs.path.basename(a.path), std.fs.path.basename(b.path));
+    return naturalLess(std.fs.path.basename(a.path), std.fs.path.basename(b.path));
+}
+
+/// Names in the order people count, ignoring case: file2 before file10,
+/// as Winc and File Explorer sort them. Equal names otherwise (case, or
+/// leading zeros) fall back to their bytes.
+pub fn naturalLess(a: []const u8, b: []const u8) bool {
+    var i: usize = 0;
+    var j: usize = 0;
+    while (i < a.len and j < b.len) {
+        if (std.ascii.isDigit(a[i]) and std.ascii.isDigit(b[j])) {
+            const ra = digits(a, i);
+            const rb = digits(b, j);
+            // Leading zeros are not counted: 007 and 7 are the same number.
+            const na = std.mem.trimStart(u8, a[i..ra], "0");
+            const nb = std.mem.trimStart(u8, b[j..rb], "0");
+            if (na.len != nb.len) return na.len < nb.len;
+            switch (std.mem.order(u8, na, nb)) {
+                .lt => return true,
+                .gt => return false,
+                .eq => {},
+            }
+            i = ra;
+            j = rb;
+            continue;
+        }
+        const ca = std.ascii.toLower(a[i]);
+        const cb = std.ascii.toLower(b[j]);
+        if (ca != cb) return ca < cb;
+        i += 1;
+        j += 1;
+    }
+    if (a.len - i != b.len - j) return a.len - i < b.len - j;
+    return std.mem.lessThan(u8, a, b);
+}
+
+fn digits(s: []const u8, from: usize) usize {
+    var k = from;
+    while (k < s.len and std.ascii.isDigit(s[k])) k += 1;
+    return k;
+}
+
+test naturalLess {
+    const names = [_][]const u8{ "a.txt", "File1", "file2", "File10", "file10b", "img007", "img8", "readme", "Readme.md" };
+    for (names, 0..) |x, k| for (names[k + 1 ..]) |y| {
+        try std.testing.expect(naturalLess(x, y));
+        try std.testing.expect(!naturalLess(y, x));
+    };
 }
 
 pub fn freeList(gpa: std.mem.Allocator, entries: []const Entry) void {

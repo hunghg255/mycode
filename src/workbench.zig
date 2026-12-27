@@ -205,7 +205,7 @@ pub const Workbench = struct {
         const ch = if (wb.watcher) |w| w.take() else return;
         if (ch.files) {
             wb.search.filesChanged();
-            wb.explorer.refresh();
+            wb.explorer.refreshSoon();
             wb.editors.reloadChanged();
         }
         if (ch.git or ch.files) wb.refreshGitSoon();
@@ -385,7 +385,7 @@ pub const Workbench = struct {
         if (wb.refresh_next) {
             wb.refresh_next = false;
             wb.editors.reloadChanged();
-            wb.explorer.refresh();
+            wb.explorer.refreshSoon();
             // What Git ignores too: read with the status, in the background.
             wb.git_ignored = true;
             wb.refreshGitSoon();
