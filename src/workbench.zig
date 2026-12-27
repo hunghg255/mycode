@@ -168,6 +168,7 @@ pub const Workbench = struct {
         wb.quick.is_on = Shell.isOn;
         wb.watcher = FsWatch.start(gpa, io, r, wb, onDiskChange);
         @import("jobs.zig").live(wb, gpa);
+        wb.quick.prefetch();
         return wb;
     }
 

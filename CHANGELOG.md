@@ -5,6 +5,13 @@ needs a `## <version>` section here, or its build fails.
 
 ## Unreleased
 
+- **Quick Open** (Ctrl+P) opens without a pause in large folders: the file list is read on a thread as the project
+  opens, and again in the background each time it opens, showing the last one meanwhile. With 60 000 files it took
+  110 ms each time and now takes about 13 ms. Only the best 200 matches are sorted, a query typed on from the last one
+  looks only among what that one matched, and a letter at a camelCase hump counts as a word start (`qo` finds
+  `QuickOpen.zig`).
+- Borders stay sharp at 125% and 150% display scaling, and a list or header at the edge of a rounded panel no longer
+  paints over its border.
 - Jumping far into a long file (Go to Line, a search result, dragging the scroll bar) no longer stutters while the
   editor catches up with its colors: a frame of that took 22 ms for an 80 000-line file, and now takes 13 ms.
 - **Search** in files is about eight times faster: four threads share the files, each file is searched whole and only
