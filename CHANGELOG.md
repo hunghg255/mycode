@@ -3,6 +3,11 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
+## Unreleased
+
+- Jumping far into a long file (Go to Line, a search result, dragging the scroll bar) no longer stutters while the
+  editor catches up with its colors: a frame of that took 22 ms for an 80 000-line file, and now takes 13 ms.
+
 ## 0.9.4
 
 - A terminal shown again with **Toggle Terminal**, opened, or chosen from its tabs takes the keyboard, even when the
