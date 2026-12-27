@@ -14,6 +14,9 @@ const icons = @import("icons.zig");
 
 pub const max_matches = 20_000;
 const max_file = 4 << 20;
+/// Threads reading and searching files at most: past four, Winc found the
+/// disk the limit, not the cores.
+const max_threads = 4;
 
 pub const Match = struct {
     line: usize,
@@ -66,13 +69,116 @@ pub fn matchLine(a: std.mem.Allocator, o: Options, re: ?*const ui.Regex, line: [
     }
 }
 
+/// The needle's rarest byte (by `rank`) found in either case (a vector
+/// search), the rest compared only there, as ripgrep's memchr does:
+/// comparing at every byte was most of a search's time, and a common first
+/// letter ("n" of "needle") stops at nearly every word.
 fn indexOfIgnoreCasePos(hay: []const u8, from: usize, needle: []const u8) ?usize {
+    if (needle.len == 0) return if (from <= hay.len) from else null;
     if (needle.len > hay.len) return null;
-    var i = from;
-    while (i + needle.len <= hay.len) : (i += 1) {
-        if (std.ascii.eqlIgnoreCase(hay[i .. i + needle.len], needle)) return i;
+    const k = rarest(needle);
+    const bytes = [2]u8{ std.ascii.toLower(needle[k]), std.ascii.toUpper(needle[k]) };
+    const last = hay.len - needle.len;
+    var i = from + k;
+    while (i <= last + k) {
+        const at = indexOfEitherPos(hay[0 .. last + k + 1], i, bytes[0], bytes[1]) orelse return null;
+        if (std.ascii.eqlIgnoreCase(hay[at - k .. at - k + needle.len], needle)) return at - k;
+        i = at + 1;
     }
     return null;
+}
+
+/// The first of two bytes from `from`, 32 bytes at a time: the standard
+/// library's `indexOfAnyPos` looks at one byte at a time.
+fn indexOfEitherPos(hay: []const u8, from: usize, a: u8, b: u8) ?usize {
+    const n = 32;
+    const V = @Vector(n, u8);
+    const va: V = @splat(a);
+    const vb: V = @splat(b);
+    const yes: @Vector(n, bool) = @splat(true);
+    var i = from;
+    while (i + n <= hay.len) : (i += n) {
+        const v: V = hay[i..][0..n].*;
+        const hit = @select(bool, v == va, yes, v == vb);
+        const mask: u32 = @bitCast(hit);
+        if (mask != 0) return i + @ctz(mask);
+    }
+    while (i < hay.len) : (i += 1) if (hay[i] == a or hay[i] == b) return i;
+    return null;
+}
+
+/// The index of the byte of `s` least likely in code and prose.
+fn rarest(s: []const u8) usize {
+    var best: usize = 0;
+    for (s, 0..) |b, i| if (rank(b) < rank(s[best])) {
+        best = i;
+    };
+    return best;
+}
+
+/// How common a byte is in source text, higher more: the letters by their
+/// frequency in English and code, then digits and punctuation; any other
+/// byte (upper case counts as its letter) is rare.
+fn rank(b: u8) u8 {
+    const common = " etaoinsrlcdhupmfgbyw.,;()_=\n\tvkxjqz";
+    const l = std.ascii.toLower(b);
+    if (std.mem.indexOfScalar(u8, common, l)) |i| return @intCast(common.len - i);
+    return 0;
+}
+
+/// Where `o`'s text may match in `data`: a place to look at the line
+/// around, for a search without a regular expression.
+fn candidate(o: Options, data: []const u8, from: usize) ?usize {
+    return if (o.case) std.mem.indexOfPos(u8, data, from, o.query) else indexOfIgnoreCasePos(data, from, o.query);
+}
+
+/// The matches in one file's text. Without a regular expression, the
+/// text is searched whole and only the lines it is found in are
+/// looked at (their numbers counted between), not every line.
+fn scan(gpa: std.mem.Allocator, o: Options, total: *std.atomic.Value(usize), ba: std.mem.Allocator, data: []const u8, re: ?*const ui.Regex, ms: *std.ArrayList([2]usize), found: *std.ArrayList(Match)) void {
+    var ln: usize = 0;
+    var counted: usize = 0;
+    var start: usize = 0;
+    while (start <= data.len) {
+        if (re == null) {
+            const at = candidate(o, data, start) orelse return;
+            const ls = if (std.mem.lastIndexOfScalar(u8, data[0..at], '\n')) |nl| nl + 1 else 0;
+            ln += countLines(data[counted..ls]);
+            counted = ls;
+            start = ls;
+        }
+        const le = std.mem.indexOfScalarPos(u8, data, start, '\n') orelse data.len;
+        const line = std.mem.trimEnd(u8, data[start..le], "\r");
+        ms.clearRetainingCapacity();
+        matchLine(gpa, o, re, line, ms);
+        for (ms.items) |m| {
+            if (total.fetchAdd(1, .monotonic) >= max_matches) return;
+            // A long line shows around its match, cut between characters.
+            var from = if (m[0] > 60) m[0] - 60 else 0;
+            while (from > 0 and line[from] & 0xc0 == 0x80) from -= 1;
+            var to = @min(line.len, m[1] + 120);
+            while (to < line.len and line[to] & 0xc0 == 0x80) to += 1;
+            found.append(ba, .{ .line = ln, .col = m[0], .start = m[0] - from, .end = m[1] - from, .text = ba.dupe(u8, line[from..to]) catch "" }) catch return;
+        }
+        if (re != null) ln += 1;
+        if (le >= data.len) return;
+        start = le + 1;
+        if (re == null) {
+            ln += 1;
+            counted = start;
+        }
+    }
+}
+
+/// The newlines in `s`.
+fn countLines(s: []const u8) usize {
+    var n: usize = 0;
+    var i: usize = 0;
+    while (std.mem.indexOfScalarPos(u8, s, i, '\n')) |at| {
+        n += 1;
+        i = at + 1;
+    }
+    return n;
 }
 
 fn isWord(b: u8) bool {
@@ -130,13 +236,69 @@ const Shared = struct {
     refs: std.atomic.Value(u32) = .init(1),
     /// Null once the search is gone (main thread only).
     search: ?*Search,
+    /// The folder's files, listed by a search's thread and kept for the
+    /// next while the disk does not change (`Search.filesChanged`):
+    /// listing them (`git ls-files`) on each key was on the main thread.
+    lock: std.Io.Mutex = .init,
+    files: ?*Files = null,
+    /// Bumped as the disk changes; `files_gen` is what `files` was listed at.
+    disk_gen: std.atomic.Value(u64) = .init(0),
+    files_gen: u64 = std.math.maxInt(u64),
 
     fn retain(sh: *Shared) void {
         _ = sh.refs.fetchAdd(1, .acq_rel);
     }
 
     fn release(sh: *Shared) void {
-        if (sh.refs.fetchSub(1, .acq_rel) == 1) sh.gpa.destroy(sh);
+        if (sh.refs.fetchSub(1, .acq_rel) == 1) {
+            if (sh.files) |f| f.release();
+            sh.gpa.destroy(sh);
+        }
+    }
+
+    /// The folder's files: the list kept, or listed again (on the
+    /// calling thread, a search's) when the disk changed since.
+    fn listed(sh: *Shared, root: []const u8) ?*Files {
+        const want = sh.disk_gen.load(.acquire);
+        sh.lock.lockUncancelable(sh.io);
+        if (sh.files) |f| if (sh.files_gen == want) {
+            f.retain();
+            sh.lock.unlock(sh.io);
+            return f;
+        };
+        sh.lock.unlock(sh.io);
+        const gpa = sh.gpa;
+        const items = git.listFiles(gpa, sh.io, root) catch fs.walk(gpa, sh.io, root, 100_000) catch return null;
+        const f = gpa.create(Files) catch {
+            fs.freeStrings(gpa, items);
+            return null;
+        };
+        f.* = .{ .gpa = gpa, .items = items };
+        sh.lock.lockUncancelable(sh.io);
+        defer sh.lock.unlock(sh.io);
+        if (sh.files) |old| old.release();
+        sh.files = f;
+        sh.files_gen = want;
+        f.retain();
+        return f;
+    }
+};
+
+/// A list of the folder's files (relative paths), shared by the searches
+/// that use it; freed by the last to let go.
+const Files = struct {
+    gpa: std.mem.Allocator,
+    items: [][]const u8,
+    refs: std.atomic.Value(u32) = .init(1),
+
+    fn retain(f: *Files) void {
+        _ = f.refs.fetchAdd(1, .acq_rel);
+    }
+
+    fn release(f: *Files) void {
+        if (f.refs.fetchSub(1, .acq_rel) != 1) return;
+        fs.freeStrings(f.gpa, f.items);
+        f.gpa.destroy(f);
     }
 };
 
@@ -175,30 +337,59 @@ const Work = struct {
     gen: u64,
     root: []u8,
     o: Options,
-    files: [][]const u8,
+    files: ?*Files = null,
     include: []u8,
     exclude: []u8,
     excludes: [][]u8,
     /// Texts of files with unsaved edits, by relative path.
     overrides: std.StringHashMapUnmanaged([]u8) = .empty,
+    /// The next file a thread takes, and the matches found by all.
+    next: std.atomic.Value(usize) = .init(0),
+    total: std.atomic.Value(usize) = .init(0),
 
     fn run(w: *Work) void {
         defer jobs.leave();
-        const s = w.shared;
-        const gpa = s.gpa;
         defer w.free();
-        var re: ?ui.Regex = if (w.o.regex) ui.Regex.compile(gpa, w.o.query, !w.o.case) catch null else null;
-        defer if (re) |*r| r.deinit();
-        if (w.o.regex and re == null) {
+        const s = w.shared;
+        w.files = s.listed(w.root) orelse {
             w.post(true, null);
             return;
+        };
+        if (w.o.regex) {
+            var re = ui.Regex.compile(s.gpa, w.o.query, !w.o.case) catch {
+                w.post(true, null);
+                return;
+            };
+            re.deinit();
         }
+        // Files shared out to threads as Winc's search does (at most
+        // `max_threads`); a few files, one thread, in their order.
+        const n = w.files.?.items.len;
+        const cpus = std.Thread.getCpuCount() catch 1;
+        const extra: usize = if (n < 64) 0 else @min(max_threads, cpus) -| 1;
+        var helpers: [max_threads]?std.Thread = @splat(null);
+        for (helpers[0..extra]) |*h| h.* = std.Thread.spawn(.{ .stack_size = 1 << 20 }, part, .{w}) catch null;
+        w.part();
+        for (helpers[0..extra]) |h| if (h) |t| t.join();
+        w.post(true, null);
+    }
+
+    /// Takes files until none are left, posting what it finds in batches.
+    fn part(w: *Work) void {
+        const s = w.shared;
+        const gpa = s.gpa;
+        var re: ?ui.Regex = if (w.o.regex) ui.Regex.compile(gpa, w.o.query, !w.o.case) catch return else null;
+        defer if (re) |*r| r.deinit();
         var batch = w.newBatch();
-        var total: usize = 0;
         var ms: std.ArrayList([2]usize) = .empty;
         defer ms.deinit(gpa);
-        for (w.files) |rel| {
-            if (s.gen.load(.acquire) != w.gen) return;
+        const files = w.files.?.items;
+        while (true) {
+            const fi = w.next.fetchAdd(1, .monotonic);
+            if (fi >= files.len) break;
+            if (s.gen.load(.acquire) != w.gen) break;
+            if (w.total.load(.monotonic) >= max_matches) break;
+            const rel = files[fi];
             if (w.include.len > 0 and !glob.matchesAny(w.include, rel)) continue;
             if (w.exclude.len > 0 and glob.matchesAny(w.exclude, rel)) continue;
             var skip = false;
@@ -209,36 +400,24 @@ const Work = struct {
             const ba = batch.arena.allocator();
             const data = if (w.overrides.get(rel)) |t| t else blk: {
                 const abs = std.fs.path.join(ba, &.{ w.root, rel }) catch continue;
-                const d = std.Io.Dir.cwd().readFileAlloc(s.io, abs, ba, .limited(max_file)) catch continue;
-                break :blk d;
+                break :blk std.Io.Dir.cwd().readFileAlloc(s.io, abs, ba, .limited(max_file)) catch continue;
             };
             if (fs.binary(data)) continue;
             var found: std.ArrayList(Match) = .empty;
-            var it = std.mem.splitScalar(u8, data, '\n');
-            var ln: usize = 0;
-            while (it.next()) |line0| : (ln += 1) {
-                const line = std.mem.trimEnd(u8, line0, "\r");
-                ms.clearRetainingCapacity();
-                matchLine(gpa, w.o, if (re) |*r| r else null, line, &ms);
-                for (ms.items) |m| {
-                    // A long line shows around its match, cut between characters.
-                    var from = if (m[0] > 60) m[0] - 60 else 0;
-                    while (from > 0 and line[from] & 0xc0 == 0x80) from -= 1;
-                    var to = @min(line.len, m[1] + 120);
-                    while (to < line.len and line[to] & 0xc0 == 0x80) to += 1;
-                    found.append(ba, .{ .line = ln, .col = m[0], .start = m[0] - from, .end = m[1] - from, .text = ba.dupe(u8, line[from..to]) catch "" }) catch break;
-                    total += 1;
-                }
-                if (total >= max_matches) break;
-            }
+            scan(gpa, w.o, &w.total, ba, data, if (re) |*r| r else null, &ms, &found);
             if (found.items.len > 0) batch.results.append(ba, .{ .path = ba.dupe(u8, rel) catch continue, .matches = found.items }) catch {};
-            if (total >= max_matches) break;
             if (batch.results.items.len >= 20) {
                 w.post(false, batch);
                 batch = w.newBatch();
             }
         }
-        w.post(true, batch);
+        if (batch.results.items.len > 0) w.post(false, batch) else w.drop(batch);
+    }
+
+    fn drop(w: *Work, b: *Batch) void {
+        b.arena.deinit();
+        w.shared.gpa.destroy(b);
+        w.shared.release();
     }
 
     fn newBatch(w: *Work) *Batch {
@@ -251,18 +430,14 @@ const Work = struct {
     fn post(w: *Work, done: bool, batch: ?*Batch) void {
         const b = batch orelse w.newBatch();
         b.done = done;
-        if (!jobs.post(b, Batch.deliver)) {
-            b.arena.deinit();
-            w.shared.gpa.destroy(b);
-            w.shared.release();
-        }
+        if (!jobs.post(b, Batch.deliver)) w.drop(b);
     }
 
     fn free(w: *Work) void {
         const gpa = w.shared.gpa;
         const shared = w.shared;
         defer shared.release();
-        fs.freeStrings(gpa, w.files);
+        if (w.files) |f| f.release();
         gpa.free(w.root);
         gpa.free(w.include);
         gpa.free(w.exclude);
@@ -363,14 +538,12 @@ pub const Search = struct {
             return;
         }
         const gpa = s.gpa;
-        const files = git.listFiles(gpa, s.io, s.root) catch fs.walk(gpa, s.io, s.root, 100_000) catch return;
         const w = gpa.create(Work) catch return;
         w.* = .{
             .shared = s.shared,
             .gen = g,
             .root = gpa.dupe(u8, s.root) catch return,
             .o = .{ .query = gpa.dupe(u8, q) catch return, .case = s.case, .word = s.word, .regex = s.regex },
-            .files = files,
             .include = gpa.dupe(u8, s.include.text()) catch return,
             .exclude = gpa.dupe(u8, s.exclude.text()) catch return,
             .excludes = gpa.alloc([]u8, excludes.len) catch return,
@@ -397,6 +570,11 @@ pub const Search = struct {
             return;
         };
         th.detach();
+    }
+
+    /// The disk changed: the next search lists the folder's files again.
+    pub fn filesChanged(s: *Search) void {
+        _ = s.shared.disk_gen.fetchAdd(1, .release);
     }
 
     pub fn changed(s: *const Search) bool {
@@ -677,4 +855,50 @@ test matchLine {
     const r = try replaceAll(arena.allocator(), .{ .query = "(\\w+)@x", .case = true, .word = false, .regex = true }, "ab@x cd@x\nzz", "<$1>");
     try std.testing.expectEqualStrings("<ab> <cd>\nzz", r.text);
     try std.testing.expectEqual(@as(usize, 2), r.count);
+}
+
+test "a text searched whole finds what its lines searched one by one find" {
+    const a = std.testing.allocator;
+    var prng: std.Random.DefaultPrng = .init(7);
+    const rnd = prng.random();
+    const alphabet = "abAB xX\n\r_é";
+    const queries = [_][]const u8{ "ab", "AB", "x", "a b", "Ab_", "é", "bb\r" };
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    var ms: std.ArrayList([2]usize) = .empty;
+    defer ms.deinit(a);
+    for (0..300) |round| {
+        _ = arena.reset(.retain_capacity);
+        const ba = arena.allocator();
+        const data = try ba.alloc(u8, rnd.uintLessThan(usize, 200));
+        for (data) |*b| b.* = alphabet[rnd.uintLessThan(usize, alphabet.len)];
+        const o: Options = .{ .query = queries[round % queries.len], .case = round % 3 == 0, .word = round % 5 == 0, .regex = false };
+        var whole: std.ArrayList(Match) = .empty;
+        var total: std.atomic.Value(usize) = .init(0);
+        scan(a, o, &total, ba, data, null, &ms, &whole);
+        // Line by line, as the search did.
+        var want: std.ArrayList([2]usize) = .empty;
+        var it = std.mem.splitScalar(u8, data, '\n');
+        var ln: usize = 0;
+        while (it.next()) |l0| : (ln += 1) {
+            ms.clearRetainingCapacity();
+            matchLine(a, o, null, std.mem.trimEnd(u8, l0, "\r"), &ms);
+            for (ms.items) |m| try want.append(ba, .{ ln, m[0] });
+        }
+        try std.testing.expectEqual(want.items.len, whole.items.len);
+        for (want.items, whole.items) |w, m| try std.testing.expectEqual(w, [2]usize{ m.line, m.col });
+    }
+}
+
+test "the case is ignored from any byte, found 32 at a time" {
+    const xs: [70]u8 = @splat('x');
+    const ys: [40]u8 = @splat('y');
+    const hay: []const u8 = &(xs ++ "NeEdLe".* ++ ys ++ "needle".*);
+    try std.testing.expectEqual(@as(?usize, 70), indexOfIgnoreCasePos(hay, 0, "needle"));
+    try std.testing.expectEqual(@as(?usize, 116), indexOfIgnoreCasePos(hay, 71, "NEEDLE"));
+    try std.testing.expectEqual(@as(?usize, null), indexOfIgnoreCasePos(hay, 117, "needle"));
+    try std.testing.expectEqual(@as(?usize, 70), indexOfEitherPos(hay, 3, 'N', 'Q'));
+    try std.testing.expectEqual(@as(?usize, 71), indexOfEitherPos(hay, 71, 'e', 'z'));
+    try std.testing.expectEqual(@as(?usize, 76), indexOfEitherPos(hay, 76, 'y', 'z'));
+    try std.testing.expectEqual(@as(?usize, null), indexOfEitherPos(hay, 0, 'q', 'Q'));
 }

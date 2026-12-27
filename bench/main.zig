@@ -20,22 +20,24 @@ const frame_60hz = 1000.0 / 60.0;
 const frame_120hz = 1000.0 / 120.0;
 
 /// The app's first frame with a folder and an 80 000-line file kept open
-/// from the last run, ms. Taken from measuring: 19 ms in a Linux
+/// from the last run, ms. Taken from measuring: 13 ms in a Linux
 /// container, rounded up to two frames at 60 Hz.
 const budget_first_frame = 2 * frame_60hz;
 /// The first frame after Quick Open opens an 80 000-line (4 MB) file, ms.
 /// Taken from measuring: the file is read and split into lines in that
-/// frame; 42 ms in a Linux container, rounded up to three frames at 60 Hz.
+/// frame; 27 ms in a Linux container (44 before its symbols waited), rounded up to three frames at 60 Hz.
 const budget_open = 3 * frame_60hz;
 /// The 95th percentile of frames while the wheel scrolls that file, ms.
-/// Measured: 6 ms in a Linux container.
+/// Measured: 4.5 ms in a Linux container.
 const budget_scroll_p95 = frame_120hz;
 /// The 95th percentile of frames while typing in it, a frame a key, ms.
-/// Measured: 3 ms in a Linux container.
+/// Measured in a Linux container: 4.5 ms, and 5.3 ms in a Git repository
+/// with the gutter's marks; 29 and 40 ms before the marks, the symbols and
+/// the conflicts waited for a pause in typing (`Doc.settled`).
 const budget_type_p95 = frame_120hz;
 /// The slowest frame of jumps to far lines of it (`:line` in Quick Open),
 /// highlighting caught up a frame's share at a time, ms. Taken from
-/// measuring: 13 ms in a Linux container since states are found without
+/// measuring: 9 ms in a Linux container since states are found without
 /// the words' colors (myzig's `lineState`); 22 ms before.
 const budget_jump_max = frame_60hz;
 /// The 95th percentile of frames while the wheel scrolls the Markdown
@@ -59,6 +61,9 @@ const Run = struct {
     files: []const []const u8,
     /// Opened at start, as kept from the last run (`state-zig.json`).
     restore: ?[]const u8 = null,
+    /// The folder made a Git repository with its files committed: the
+    /// editor's gutter then marks what changed against them.
+    git: bool = false,
     script: []const u8,
     measures: []const Measure,
 };
@@ -71,10 +76,20 @@ const runs = [_]Run{
         .name = "80 000 lines of TypeScript",
         .files = &.{"big.ts"},
         .script = "frames:3;shortcut:ctrl+p;type:big.ts;key:enter;frames:10;move:760,420;" ++ wheel30 ++
-            "click:big.ts;type:const typed = 'a line typed a key a frame';frames:3",
+            "type:const typed = 'a line typed a key a frame';frames:3",
         .measures = &.{
             .{ .name = "open, first frame", .step = "key:enter", .stat = .max, .budget = budget_open },
             .{ .name = "wheel, p95", .step = "wheel:", .stat = .p95, .budget = budget_scroll_p95 },
+            .{ .name = "typing, p95", .step = "type:const typed", .stat = .p95, .budget = budget_type_p95 },
+        },
+    },
+    .{
+        .name = "80 000 lines in Git, typing",
+        .files = &.{"big.ts"},
+        .git = true,
+        // `live:` lets the committed text (the gutter's base) arrive.
+        .script = "frames:3;shortcut:ctrl+p;type:big.ts;key:enter;frames:3;live:1;frames:3;type:const typed = 'a line typed a key a frame';frames:3",
+        .measures = &.{
             .{ .name = "typing, p95", .step = "type:const typed", .stat = .p95, .budget = budget_type_p95 },
         },
     },
@@ -195,6 +210,18 @@ fn runOnce(gpa: std.mem.Allocator, io: std.Io, env_in: *const std.process.Enviro
         try Dir.cwd().writeFile(io, .{ .sub_path = p, .data = bytes });
     }
     try writeIn(gpa, io, data, "settings.json", "{}");
+    if (run.git) {
+        const steps = [_][]const []const u8{
+            &.{ "git", "init", "-q" },
+            &.{ "git", "add", "." },
+            &.{ "git", "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-qm", "files" },
+        };
+        for (steps) |argv| {
+            const g = try std.process.run(gpa, io, .{ .argv = argv, .cwd = .{ .path = folder } });
+            gpa.free(g.stdout);
+            gpa.free(g.stderr);
+        }
+    }
     if (run.restore) |f| {
         // The state the last run left: the folder, with the file open.
         const file = try std.fs.path.join(gpa, &.{ folder, f });

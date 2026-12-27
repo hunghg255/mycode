@@ -7,6 +7,14 @@ needs a `## <version>` section here, or its build fails.
 
 - Jumping far into a long file (Go to Line, a search result, dragging the scroll bar) no longer stutters while the
   editor catches up with its colors: a frame of that took 22 ms for an 80 000-line file, and now takes 13 ms.
+- **Search** in files is about eight times faster: four threads share the files, each file is searched whole and only
+  the lines with a match are looked at, and a search ignoring case looks for the query's rarest letter first. A word
+  found in one file of 3 000 took 230–340 ms and now takes about 35 ms. Typing in the search box no longer lists the
+  folder's files on each key: the list is kept until the disk changes.
+- Typing in a large file no longer lags: the gutter's marks, the outline's symbols and the merge conflicts of a file
+  over 1 MB are found again once typing pauses, not on each key. A key in an 80 000-line file took 29 ms (40 ms in a Git
+  repository) and now takes about 5 ms.
+- Saving a file (and auto-save) reads Git's status in the background, not on the main thread.
 
 ## 0.9.4
 

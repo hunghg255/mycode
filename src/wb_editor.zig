@@ -295,15 +295,20 @@ fn fileBody(wb: *Workbench, c: *ui.Context, d: *Doc, chrome: ui.Color) void {
     const t = c.theme;
     const sh = wb.shell;
     const s = sh.store.s;
-    d.updateMarks(wb.scm.top);
-    d.updateConflicts();
+    const settled = d.settled(c);
+    if (settled) d.updateMarks(wb.scm.top);
+    // Conflicts shown are found again at once (their buttons act on
+    // them); a file without any waits like the marks.
+    if (settled or d.blocks.len > 0) d.updateConflicts();
     const rel = c.print("{s}", .{if (d.path.len == 0) d.name() else fs.relative(wb.root, d.path)});
     std.mem.replaceScalar(u8, @constCast(rel), '\\', '/');
     d.comment_lines = wb.review.ranges(c.alloc(), rel);
     if (wb.review.list.items.len > 0 and d.editor.area.doc.version != d.seen) {
         wb.review.follow(rel, d.editor.area.text(c.alloc()));
     }
-    updateSymbols(wb, d);
+    if (settled) updateSymbols(wb, d) else if (wb.editors.currentDoc() == d) {
+        wb.quick.syms = d.syms;
+    }
     // The breadcrumbs: the path, then the blocks around the caret.
     {
         const crumbs = ui.div(c).row().wFull().h(24).px(12).gap(4).itemsCenter();

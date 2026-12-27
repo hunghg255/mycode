@@ -392,7 +392,9 @@ pub fn saveAs(wb: *Workbench, d: *Doc) void {
 }
 
 pub fn afterSave(wb: *Workbench, d: *Doc) void {
-    wb.refreshGit();
+    // In the background: a save (auto-save, every second) ran Git's status
+    // on the main thread each time.
+    wb.refreshGitSoon();
     // settings.json and keybindings.json apply as they are saved.
     wb.shell.fileSaved(d.path);
 }

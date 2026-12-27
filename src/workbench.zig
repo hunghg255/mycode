@@ -203,6 +203,7 @@ pub const Workbench = struct {
         const wb: *Workbench = @ptrCast(@alignCast(ctx));
         const ch = if (wb.watcher) |w| w.take() else return;
         if (ch.files) {
+            wb.search.filesChanged();
             wb.explorer.refresh();
             wb.editors.reloadChanged();
         }
