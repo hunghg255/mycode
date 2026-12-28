@@ -3,7 +3,7 @@
 The update window shows the section of the version it offers. Every release
 needs a `## <version>` section here, or its build fails.
 
-## Unreleased
+## 0.9.5
 
 - Unsaved changes survive a crash: MyCode keeps a copy of every file with unsaved edits, untitled files included, about
   a second after each change, and the next start opens them again with **Restored unsaved changes**.
